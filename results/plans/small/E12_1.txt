@@ -1,0 +1,61 @@
+E12 [small] Q8 per-movie averages: FK index vs covering (movie_id, rating)
+Variant 1: FK index rating(movie_id)
+Question: GROUP BY movie_id over all ratings: walking the FK index costs one clustered-index lookup per rating; a covering index reads only the index.
+Session: -
+Indexes: -
+
+-- SQL
+WITH ml AS (
+    SELECT movie_id, AVG(rating) AS avg_rating, COUNT(*) AS n_ratings
+    FROM rating
+    GROUP BY movie_id
+    HAVING COUNT(*) >= 20
+)
+SELECT m.movie_id,
+       m.title,
+       m.release_year,
+       ROUND(ml.avg_rating * 2, 2)                    AS movielens_10,
+       m.tmdb_vote_avg                                AS tmdb_10,
+       ROUND(ml.avg_rating * 2 - m.tmdb_vote_avg, 2)  AS difference,
+       ml.n_ratings,
+       m.tmdb_vote_count
+FROM ml
+JOIN movie m ON m.movie_id = ml.movie_id
+WHERE m.tmdb_vote_count >= 500
+ORDER BY ABS(ml.avg_rating * 2 - m.tmdb_vote_avg) DESC
+LIMIT 20
+
+-- EXPLAIN
+  id=1 | select_type=PRIMARY | table=m | partitions=None | type=ALL | possible_keys=PRIMARY | key=None | key_len=None | ref=None | rows=9613 | filtered=33.33 | Extra=Using where; Using temporary; Using filesort
+  id=1 | select_type=PRIMARY | table=<derived2> | partitions=None | type=ref | possible_keys=<auto_key0> | key=<auto_key0> | key_len=4 | ref=cinebase_small.m.movie_id | rows=10 | filtered=100.0 | Extra=None
+  id=2 | select_type=DERIVED | table=rating | partitions=None | type=index | possible_keys=PRIMARY,fk_rating_movie | key=fk_rating_movie | key_len=4 | ref=None | rows=101019 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 20 row(s)
+    -> Sort: abs(((ml.avg_rating * 2) - m.tmdb_vote_avg)) DESC, limit input to 20 row(s) per chunk
+        -> Stream results  (cost=3.13e+6 rows=31.2e+6)
+            -> Nested loop inner join  (cost=3.13e+6 rows=31.2e+6)
+                -> Filter: (m.tmdb_vote_count >= 500)  (cost=1034 rows=3204)
+                    -> Table scan on m  (cost=1034 rows=9613)
+                -> Index lookup on ml using <auto_key0> (movie_id=m.movie_id)  (cost=21234..21236 rows=10.5)
+                    -> Materialize CTE ml  (cost=21234..21234 rows=9735)
+                        -> Filter: (count(0) >= 20)  (cost=20260 rows=9735)
+                            -> Group aggregate: count(0), avg(rating.rating), count(0)  (cost=20260 rows=9735)
+                                -> Index scan on rating using fk_rating_movie  (cost=10158 rows=101019)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 20 row(s)  (actual time=275..275 rows=20 loops=1)
+    -> Sort: `abs(((ml.avg_rating * 2) - m.tmdb_vote_avg))` DESC, limit input to 20 row(s) per chunk  (actual time=275..275 rows=20 loops=1)
+        -> Stream results  (cost=3.13e+6 rows=31.2e+6) (actual time=259..275 rows=1267 loops=1)
+            -> Nested loop inner join  (cost=3.13e+6 rows=31.2e+6) (actual time=259..273 rows=1267 loops=1)
+                -> Filter: (m.tmdb_vote_count >= 500)  (cost=1034 rows=3204) (actual time=0.0968..7.91 rows=4871 loops=1)
+                    -> Table scan on m  (cost=1034 rows=9613) (actual time=0.0952..6.89 rows=9742 loops=1)
+                -> Index lookup on ml using <auto_key0> (movie_id=m.movie_id)  (cost=21234..21236 rows=10.5) (actual time=0.0541..0.0542 rows=0.26 loops=4871)
+                    -> Materialize CTE ml  (cost=21234..21234 rows=9735) (actual time=259..259 rows=1297 loops=1)
+                        -> Filter: (count(0) >= 20)  (cost=20260 rows=9735) (actual time=16.5..257 rows=1297 loops=1)
+                            -> Group aggregate: count(0), avg(rating.rating), count(0)  (cost=20260 rows=9735) (actual time=16.5..255 rows=9724 loops=1)
+                                -> Index scan on rating using fk_rating_movie  (cost=10158 rows=101019) (actual time=16.5..230 rows=100836 loops=1)
+
+
+-- timings (s): [0.2599, 0.254, 0.3004, 0.5156, 0.2673]  median=0.2673

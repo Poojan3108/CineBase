@@ -1,0 +1,55 @@
+E9 [small] Q1 join algorithm: index nested-loop vs hash join
+Variant 2: hash join (IGNORE INDEX)
+Question: Without the FK index MySQL must hash-join the 32M-row rating table.
+Session: -
+Indexes: -
+
+-- SQL
+SELECT m.movie_id,
+       m.title,
+       m.release_year,
+       ROUND(AVG(r.rating), 3) AS avg_rating,
+       COUNT(*)                AS n_ratings
+FROM genre g
+JOIN movie_genre mg ON mg.genre_id = g.genre_id
+JOIN rating r IGNORE INDEX (fk_rating_movie)       ON r.movie_id  = mg.movie_id
+JOIN movie m        ON m.movie_id  = mg.movie_id
+WHERE g.name = 'Sci-Fi'
+GROUP BY m.movie_id, m.title, m.release_year
+HAVING COUNT(*) >= 50
+ORDER BY avg_rating DESC, n_ratings DESC
+LIMIT 20
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=g | partitions=None | type=const | possible_keys=PRIMARY,uq_genre_name | key=uq_genre_name | key_len=162 | ref=const | rows=1 | filtered=100.0 | Extra=Using index; Using temporary; Using filesort
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ALL | possible_keys=None | key=None | key_len=None | ref=None | rows=99023 | filtered=100.0 | Extra=None
+  id=1 | select_type=SIMPLE | table=mg | partitions=None | type=eq_ref | possible_keys=PRIMARY,fk_mg_genre | key=PRIMARY | key_len=5 | ref=cinebase_small.r.movie_id,const | rows=1 | filtered=100.0 | Extra=Using index
+  id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_small.r.movie_id | rows=1 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 20 row(s)
+    -> Sort: avg_rating DESC, n_ratings DESC
+        -> Filter: (count(0) >= 50)
+            -> Table scan on <temporary>
+                -> Aggregate using temporary table
+                    -> Nested loop inner join  (cost=79275 rows=99023)
+                        -> Nested loop inner join  (cost=44617 rows=99023)
+                            -> Table scan on r  (cost=9959 rows=99023)
+                            -> Single-row covering index lookup on mg using PRIMARY (movie_id=r.movie_id, genre_id='16')  (cost=0.25 rows=1)
+                        -> Single-row index lookup on m using PRIMARY (movie_id=r.movie_id)  (cost=0.25 rows=1)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 20 row(s)  (actual time=521..521 rows=20 loops=1)
+    -> Sort: avg_rating DESC, n_ratings DESC  (actual time=521..521 rows=20 loops=1)
+        -> Filter: (`count(0)` >= 50)  (actual time=521..521 rows=92 loops=1)
+            -> Table scan on <temporary>  (actual time=521..521 rows=980 loops=1)
+                -> Aggregate using temporary table  (actual time=521..521 rows=980 loops=1)
+                    -> Nested loop inner join  (cost=79275 rows=99023) (actual time=2.5..473 rows=17243 loops=1)
+                        -> Nested loop inner join  (cost=44617 rows=99023) (actual time=2.49..421 rows=17243 loops=1)
+                            -> Table scan on r  (cost=9959 rows=99023) (actual time=2.42..58.9 rows=100836 loops=1)
+                            -> Single-row covering index lookup on mg using PRIMARY (movie_id=r.movie_id, genre_id='16')  (cost=0.25 rows=1) (actual time=0.00345..0.00346 rows=0.171 loops=100836)
+                        -> Single-row index lookup on m using PRIMARY (movie_id=r.movie_id)  (cost=0.25 rows=1) (actual time=0.00271..0.00275 rows=1 loops=17243)
+
+
+-- timings (s): [0.5558, 0.7772, 0.5937, 0.436, 0.5017]  median=0.5558

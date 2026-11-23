@@ -1,0 +1,54 @@
+E13 [small] Q10 genre x decade: index nested-loop vs covering index vs hash join
+Variant 1: index nested-loop (FK index)
+Question: Driving from movie_genre costs ~74M FK-index lookups on the full data; does a covering index or one hash-join pass over rating do better?
+Session: -
+Indexes: -
+
+-- SQL
+SELECT g.name                         AS genre,
+       FLOOR(m.release_year / 10) * 10 AS decade,
+       COUNT(*)                       AS n_ratings,
+       ROUND(AVG(r.rating), 3)        AS avg_rating
+FROM rating r
+JOIN movie m        ON m.movie_id  = r.movie_id
+JOIN movie_genre mg ON mg.movie_id = r.movie_id
+JOIN genre g        ON g.genre_id  = mg.genre_id
+WHERE m.release_year IS NOT NULL
+GROUP BY g.name, decade
+ORDER BY g.name, decade
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=g | partitions=None | type=index | possible_keys=PRIMARY | key=uq_genre_name | key_len=162 | ref=None | rows=19 | filtered=100.0 | Extra=Using index; Using temporary; Using filesort
+  id=1 | select_type=SIMPLE | table=mg | partitions=None | type=ref | possible_keys=PRIMARY,fk_mg_genre | key=fk_mg_genre | key_len=1 | ref=cinebase_small.g.genre_id | rows=1160 | filtered=100.0 | Extra=Using index
+  id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_small.mg.movie_id | rows=1 | filtered=90.0 | Extra=Using where
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ref | possible_keys=fk_rating_movie | key=fk_rating_movie | key_len=4 | ref=cinebase_small.mg.movie_id | rows=10 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Sort: g.`name`, decade
+    -> Table scan on <temporary>
+        -> Aggregate using temporary table
+            -> Nested loop inner join  (cost=79657 rows=199138)
+                -> Nested loop inner join  (cost=9959 rows=19845)
+                    -> Nested loop inner join  (cost=2241 rows=22050)
+                        -> Index scan on g using uq_genre_name  (cost=2.9 rows=19)
+                        -> Covering index lookup on mg using fk_mg_genre (genre_id=g.genre_id)  (cost=7.86 rows=1161)
+                    -> Filter: (m.release_year is not null)  (cost=0.25 rows=0.9)
+                        -> Single-row index lookup on m using PRIMARY (movie_id=mg.movie_id)  (cost=0.25 rows=1)
+                -> Index lookup on r using fk_rating_movie (movie_id=mg.movie_id)  (cost=2.51 rows=10)
+
+
+-- EXPLAIN ANALYZE
+-> Sort: g.`name`, decade  (actual time=1539..1539 rows=197 loops=1)
+    -> Table scan on <temporary>  (actual time=1539..1539 rows=197 loops=1)
+        -> Aggregate using temporary table  (actual time=1539..1539 rows=197 loops=1)
+            -> Nested loop inner join  (cost=79657 rows=199138) (actual time=0.288..971 rows=274431 loops=1)
+                -> Nested loop inner join  (cost=9959 rows=19845) (actual time=0.238..90.8 rows=22049 loops=1)
+                    -> Nested loop inner join  (cost=2241 rows=22050) (actual time=0.22..15.3 rows=22050 loops=1)
+                        -> Covering index scan on g using uq_genre_name  (cost=2.9 rows=19) (actual time=0.0228..0.0666 rows=19 loops=1)
+                        -> Covering index lookup on mg using fk_mg_genre (genre_id=g.genre_id)  (cost=7.86 rows=1161) (actual time=0.142..0.707 rows=1161 loops=19)
+                    -> Filter: (m.release_year is not null)  (cost=0.25 rows=0.9) (actual time=0.00306..0.00319 rows=1 loops=22050)
+                        -> Single-row index lookup on m using PRIMARY (movie_id=mg.movie_id)  (cost=0.25 rows=1) (actual time=0.00286..0.00291 rows=1 loops=22050)
+                -> Index lookup on r using fk_rating_movie (movie_id=mg.movie_id)  (cost=2.51 rows=10) (actual time=0.0159..0.0386 rows=12.4 loops=22049)
+
+
+-- timings (s): [1.5184, 1.2294, 1.4699, 1.4972, 1.4003]  median=1.4699

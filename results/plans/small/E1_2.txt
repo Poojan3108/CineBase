@@ -1,0 +1,36 @@
+E1 [small] Q2 user history: PK + filesort vs (user_id, rated_at)
+Variant 2: INDEX(user_id, rated_at)
+Question: Does a composite index return a user's rows already in time order, removing the sort?
+Session: -
+Indexes: ['CREATE INDEX ix_rating_user_time ON rating (user_id, rated_at)']
+
+-- SQL
+SELECT r.movie_id,
+       m.title,
+       r.rating,
+       r.rated_at
+FROM rating r
+JOIN movie m ON m.movie_id = r.movie_id
+WHERE r.user_id = 414
+ORDER BY r.rated_at DESC
+LIMIT 20
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ref | possible_keys=PRIMARY,fk_rating_movie,ix_rating_user_time | key=ix_rating_user_time | key_len=4 | ref=const | rows=2698 | filtered=100.0 | Extra=Backward index scan
+  id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_small.r.movie_id | rows=1 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 20 row(s)  (cost=1215 rows=20)
+    -> Nested loop inner join  (cost=1215 rows=2698)
+        -> Index lookup on r using ix_rating_user_time (user_id=414) (reverse)  (cost=271 rows=2698)
+        -> Single-row index lookup on m using PRIMARY (movie_id=r.movie_id)  (cost=0.25 rows=1)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 20 row(s)  (cost=1215 rows=20) (actual time=0.363..0.406 rows=20 loops=1)
+    -> Nested loop inner join  (cost=1215 rows=2698) (actual time=0.362..0.404 rows=20 loops=1)
+        -> Index lookup on r using ix_rating_user_time (user_id=414) (reverse)  (cost=271 rows=2698) (actual time=0.352..0.356 rows=20 loops=1)
+        -> Single-row index lookup on m using PRIMARY (movie_id=r.movie_id)  (cost=0.25 rows=1) (actual time=0.00217..0.00218 rows=1 loops=20)
+
+
+-- timings (s): [0.0012, 0.0014, 0.0014, 0.0016, 0.0014]  median=0.0014

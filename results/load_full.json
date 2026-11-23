@@ -1,0 +1,105 @@
+{
+  "size": "full",
+  "database": "cinebase_full",
+  "tables": {
+    "movie": {
+      "rows": 87585,
+      "expected": 87585,
+      "load_seconds": 1.98,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 12.5,
+      "index_mb": 0.0
+    },
+    "genre": {
+      "rows": 19,
+      "expected": 19,
+      "load_seconds": 0.01,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 0.0,
+      "index_mb": 0.0
+    },
+    "movie_genre": {
+      "rows": 147090,
+      "expected": 147090,
+      "load_seconds": 1.65,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 4.5,
+      "index_mb": 2.5
+    },
+    "app_user": {
+      "rows": 200948,
+      "expected": 200948,
+      "load_seconds": 3.12,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 5.5,
+      "index_mb": 0.0
+    },
+    "rating": {
+      "rows": 32000204,
+      "expected": 32000204,
+      "load_seconds": 476.74,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 1103.0,
+      "index_mb": 476.0
+    },
+    "tag": {
+      "rows": 2000031,
+      "expected": 2000033,
+      "load_seconds": 49.67,
+      "warnings": 2,
+      "collation_duplicates_skipped": 2,
+      "sample_warnings": [
+        "Duplicate entry '147560-97688-Avila' for key 'tag.uq_tag_user_movie_text'",
+        "Duplicate entry '155001-172549-Zdzis\u0142aw Beksi\u0144ski' for key 'tag.uq_tag_user_movie_text'"
+      ],
+      "data_mb": 106.6,
+      "index_mb": 156.4
+    },
+    "person": {
+      "rows": 595658,
+      "expected": 595658,
+      "load_seconds": 7.46,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 29.6,
+      "index_mb": 0.0
+    },
+    "movie_cast": {
+      "rows": 657825,
+      "expected": 657825,
+      "load_seconds": 7.42,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 30.6,
+      "index_mb": 11.5
+    },
+    "movie_crew": {
+      "rows": 1088765,
+      "expected": 1088765,
+      "load_seconds": 15.58,
+      "warnings": 0,
+      "collation_duplicates_skipped": 0,
+      "sample_warnings": [],
+      "data_mb": 57.7,
+      "index_mb": 35.6
+    }
+  },
+  "steps": {
+    "integrity_check_seconds": 64.17,
+    "add_foreign_keys_seconds": 103.63,
+    "analyze_seconds": 0.2
+  },
+  "total_seconds": 735.9
+}

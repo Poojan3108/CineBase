@@ -1,0 +1,35 @@
+E2 [small] Q3 high recent ratings: five index alternatives
+Variant 1: no index
+Question: Which single-column or composite index serves two range predicates + ORDER BY best?
+Session: -
+Indexes: -
+
+-- SQL
+SELECT r.user_id,
+       r.movie_id,
+       r.rating,
+       r.rated_at
+FROM rating r
+WHERE r.rating   >= 4.5
+  AND r.rated_at >= '2018-01-01'
+ORDER BY r.rated_at DESC
+LIMIT 50
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ALL | possible_keys=None | key=None | key_len=None | ref=None | rows=101019 | filtered=11.11 | Extra=Using where; Using filesort
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 50 row(s)  (cost=10158 rows=50)
+    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=10158 rows=101019)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2018-01-01 00:00:00'))  (cost=10158 rows=101019)
+            -> Table scan on r  (cost=10158 rows=101019)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 50 row(s)  (cost=10158 rows=50) (actual time=69..69 rows=50 loops=1)
+    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=10158 rows=101019) (actual time=68.9..69 rows=50 loops=1)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2018-01-01 00:00:00'))  (cost=10158 rows=101019) (actual time=3.9..68.2 rows=1533 loops=1)
+            -> Table scan on r  (cost=10158 rows=101019) (actual time=2.61..47.2 rows=100836 loops=1)
+
+
+-- timings (s): [0.0634, 0.0449, 0.0652, 0.0521, 0.0521]  median=0.0521

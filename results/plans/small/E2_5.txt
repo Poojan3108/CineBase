@@ -1,0 +1,33 @@
+E2 [small] Q3 high recent ratings: five index alternatives
+Variant 5: INDEX(rated_at, rating)
+Question: Which single-column or composite index serves two range predicates + ORDER BY best?
+Session: -
+Indexes: ['CREATE INDEX ix_tr ON rating (rated_at, rating)']
+
+-- SQL
+SELECT r.user_id,
+       r.movie_id,
+       r.rating,
+       r.rated_at
+FROM rating r
+WHERE r.rating   >= 4.5
+  AND r.rated_at >= '2018-01-01'
+ORDER BY r.rated_at DESC
+LIMIT 50
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=range | possible_keys=ix_tr | key=ix_tr | key_len=7 | ref=None | rows=6418 | filtered=33.33 | Extra=Using where; Backward index scan; Using index
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 50 row(s)  (cost=1296 rows=50)
+    -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2018-01-01 00:00:00'))  (cost=1296 rows=2139)
+        -> Covering index range scan on r using ix_tr over ('2018-01-01 00:00:00' <= rated_at AND 4.5 <= rating) (reverse)  (cost=1296 rows=6418)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 50 row(s)  (cost=1296 rows=50) (actual time=0.138..0.179 rows=50 loops=1)
+    -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2018-01-01 00:00:00'))  (cost=1296 rows=2139) (actual time=0.137..0.176 rows=50 loops=1)
+        -> Covering index range scan on r using ix_tr over ('2018-01-01 00:00:00' <= rated_at AND 4.5 <= rating) (reverse)  (cost=1296 rows=6418) (actual time=0.133..0.153 rows=187 loops=1)
+
+
+-- timings (s): [0.0009, 0.0009, 0.0009, 0.0009, 0.0009]  median=0.0009

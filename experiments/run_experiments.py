@@ -3,9 +3,10 @@
 For every experiment variant:
   1. apply setup DDL (CREATE INDEX ...) and ANALYZE TABLE
   2. capture EXPLAIN (tabular), EXPLAIN FORMAT=TREE and EXPLAIN ANALYZE
-  3. 1 warm-up run, then N timed runs (median reported; N=3 if a run > 10 s)
+  3. 1 warm-up run, then N timed runs (median reported; N=3 if the warm-up
+     took > 10 s, N=1 if > 60 s)
   4. session status deltas for one run: Handler_read_*, Sort_*, Created_tmp_*
-  5. teardown DDL (DROP INDEX ...)
+  5. restore the baseline physical design (FK indexes present, no ix_* indexes)
 
 Outputs:
   results/experiments_<size>.csv            one row per variant
@@ -51,6 +52,32 @@ def execute_and_drain(cur, sql: str, params: dict) -> tuple[float, int]:
     return time.perf_counter() - t0, n
 
 
+BASELINE_FK_INDEXES = [("rating", "fk_rating_movie", "movie_id"), ("tag", "fk_tag_movie", "movie_id")]
+
+
+def restore_baseline(cur) -> list[str]:
+    """Return rating/tag to the baseline physical design.
+
+    Experiment indexes are all named ix_*. Note: when an experiment index such as
+    (movie_id, rating) can serve a foreign key, InnoDB silently DROPS the implicit FK
+    index (fk_rating_movie) and then refuses to drop the experiment index. So the FK
+    index is recreated first, and only then are ix_* indexes dropped.
+    Returns the DDL that was executed (empty when already at baseline).
+    """
+    done = []
+    for table, fk_index, column in BASELINE_FK_INDEXES:
+        cur.execute(f"SELECT DISTINCT index_name FROM information_schema.statistics "
+                    f"WHERE table_schema = DATABASE() AND table_name = %s", (table,))
+        names = {r[0] for r in cur.fetchall()}
+        if fk_index not in names:
+            done.append(f"CREATE INDEX {fk_index} ON {table} ({column})")
+            cur.execute(done[-1])
+        for name in sorted(n for n in names if n.startswith("ix_")):
+            done.append(f"DROP INDEX {name} ON {table}")
+            cur.execute(done[-1])
+    return done
+
+
 def tables_in(ddl: list[str]) -> set[str]:
     return {stmt.split(" ON ")[1].split()[0] for stmt in ddl if " ON " in stmt}
 
@@ -71,6 +98,10 @@ def run_variant(conn, size: str, exp: Experiment, idx: int, v: Variant, runs: in
         cur.fetchall()
     ddl_seconds = time.perf_counter() - t0
     row["index_build_s"] = round(ddl_seconds, 2)
+    cur.execute("SELECT table_name, GROUP_CONCAT(DISTINCT index_name ORDER BY index_name) "
+                "FROM information_schema.statistics WHERE table_schema = DATABASE() "
+                "AND table_name IN ('rating', 'tag') GROUP BY table_name")
+    row["indexes"] = "; ".join(f"{t}: {names}" for t, names in cur.fetchall())
 
     defaults = {}
     for var, value in v.session.items():
@@ -91,7 +122,8 @@ def run_variant(conn, size: str, exp: Experiment, idx: int, v: Variant, runs: in
         row["hash_join"] = "hash join" in tree.lower()
 
         warm_s, n_rows = execute_and_drain(cur, sql, params)
-        n = runs if warm_s < 10 else min(runs, 3)
+        # Slow variants: fewer repetitions (EXPLAIN ANALYZE below executes it once more).
+        n = runs if warm_s < 10 else (min(runs, 3) if warm_s < 60 else 1)
         before = session_status(cur)
         times = []  # warm-up run excluded
         for i in range(n):
@@ -123,8 +155,7 @@ def run_variant(conn, size: str, exp: Experiment, idx: int, v: Variant, runs: in
     finally:
         for var, value in defaults.items():
             cur.execute(f"SET SESSION {var} = %s", (value,))
-        for stmt in v.teardown:
-            cur.execute(stmt)
+        restore_baseline(cur)  # replaces per-variant teardown (see docstring)
         cur.close()
     return row
 
@@ -141,6 +172,9 @@ def main() -> None:
     cur.execute(f"SET SESSION max_execution_time = {MAX_EXEC_MS}")
     cur.execute("SELECT VERSION(), @@innodb_buffer_pool_size")
     version, bp = cur.fetchone()
+    fixed = restore_baseline(cur)
+    if fixed:
+        print(f"Restored baseline physical design: {fixed}")
     cur.close()
 
     plan_dir = RESULTS_DIR / "plans" / args.size

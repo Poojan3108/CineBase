@@ -60,7 +60,9 @@ QUERIES: dict[str, Query] = {q.qid: q for q in [
     Query("Q6", "Actors most often in films earning > M x budget", "q06_profitable_actors.sql",
           {"min_budget": 1_000_000, "multiple": 3, "top_billed": 10, "limit": 20}),
     Query("Q7", "People who loved movie X also loved...", "q07_also_loved.sql",
-          {"movie_id": 2571, "min_rating": 4.5, "limit": 20}),   # 2571 = The Matrix
+          {"min_rating": 4.5, "limit": 20},
+          # The Matrix has 47k fans >= 4.5 in the full data (huge self-join); Totoro has ~7k.
+          {"small": {"movie_id": 2571}, "full": {"movie_id": 5971}}),   # Matrix / My Neighbor Totoro
     Query("Q8", "Where MovieLens and TMDB voters disagree most", "q08_audience_vs_tmdb.sql",
           {"limit": 20},
           {"small": {"min_ratings": 20, "min_votes": 500}, "full": {"min_ratings": 500, "min_votes": 1000}}),

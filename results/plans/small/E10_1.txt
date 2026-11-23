@@ -1,0 +1,56 @@
+E10 [small] Q7 self-join: index nested-loop vs hash join
+Variant 1: index nested-loop (PK user_id prefix)
+Question: r2 is reached through the PK prefix user_id; ignoring it forces a hash join.
+Session: -
+Indexes: -
+
+-- SQL
+SELECT m.movie_id,
+       m.title,
+       COUNT(*)                 AS n_fans,
+       ROUND(AVG(r2.rating), 2) AS fans_avg_rating
+FROM rating r1
+JOIN rating r2 ON r2.user_id  = r1.user_id
+              AND r2.movie_id <> r1.movie_id
+JOIN movie m   ON m.movie_id  = r2.movie_id
+WHERE r1.movie_id = 2571
+  AND r1.rating  >= 4.5
+  AND r2.rating  >= 4.5
+GROUP BY m.movie_id, m.title
+ORDER BY n_fans DESC, fans_avg_rating DESC
+LIMIT 20
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r1 | partitions=None | type=ref | possible_keys=PRIMARY,fk_rating_movie | key=fk_rating_movie | key_len=4 | ref=const | rows=278 | filtered=33.33 | Extra=Using where; Using temporary; Using filesort
+  id=1 | select_type=SIMPLE | table=r2 | partitions=None | type=ref | possible_keys=PRIMARY,fk_rating_movie | key=PRIMARY | key_len=4 | ref=cinebase_small.r1.user_id | rows=133 | filtered=33.33 | Extra=Using where
+  id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_small.r2.movie_id | rows=1 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 20 row(s)
+    -> Sort: n_fans DESC, fans_avg_rating DESC, limit input to 20 row(s) per chunk
+        -> Table scan on <temporary>
+            -> Aggregate using temporary table
+                -> Nested loop inner join  (cost=2795 rows=4138)
+                    -> Nested loop inner join  (cost=1347 rows=4138)
+                        -> Filter: (r1.rating >= 4.5)  (cost=78.8 rows=92.7)
+                            -> Index lookup on r1 using fk_rating_movie (movie_id=2571)  (cost=78.8 rows=278)
+                        -> Filter: ((r2.rating >= 4.5) and (r2.movie_id <> 2571))  (cost=0.332 rows=44.7)
+                            -> Index lookup on r2 using PRIMARY (user_id=r1.user_id)  (cost=0.332 rows=134)
+                    -> Single-row index lookup on m using PRIMARY (movie_id=r2.movie_id)  (cost=0.25 rows=1)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 20 row(s)  (actual time=98.9..99 rows=20 loops=1)
+    -> Sort: n_fans DESC, fans_avg_rating DESC, limit input to 20 row(s) per chunk  (actual time=98.9..98.9 rows=20 loops=1)
+        -> Table scan on <temporary>  (actual time=96.5..97.2 rows=2580 loops=1)
+            -> Aggregate using temporary table  (actual time=96.5..96.5 rows=2580 loops=1)
+                -> Nested loop inner join  (cost=2795 rows=4138) (actual time=0.789..72 rows=9673 loops=1)
+                    -> Nested loop inner join  (cost=1347 rows=4138) (actual time=0.778..42.7 rows=9673 loops=1)
+                        -> Filter: (r1.rating >= 4.5)  (cost=78.8 rows=92.7) (actual time=0.716..0.979 rows=150 loops=1)
+                            -> Index lookup on r1 using fk_rating_movie (movie_id=2571)  (cost=78.8 rows=278) (actual time=0.713..0.879 rows=278 loops=1)
+                        -> Filter: ((r2.rating >= 4.5) and (r2.movie_id <> 2571))  (cost=0.332 rows=44.7) (actual time=0.0489..0.271 rows=64.5 loops=150)
+                            -> Index lookup on r2 using PRIMARY (user_id=r1.user_id)  (cost=0.332 rows=134) (actual time=0.0463..0.195 rows=268 loops=150)
+                    -> Single-row index lookup on m using PRIMARY (movie_id=r2.movie_id)  (cost=0.25 rows=1) (actual time=0.00272..0.00276 rows=1 loops=9673)
+
+
+-- timings (s): [0.0739, 0.1132, 0.0801, 0.0523, 0.07]  median=0.0739

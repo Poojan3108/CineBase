@@ -1,7 +1,7 @@
 """Physical-design experiments from proposal section F.
 
 Each Experiment runs one query under several Variants. A variant may:
-  * create indexes before running and drop them afterwards (setup / teardown)
+  * create indexes (named ix_*) before running; the runner restores the baseline after
   * override query parameters (e.g. to change predicate selectivity)
   * set session variables (e.g. sort_buffer_size)
   * rewrite the SQL (IGNORE INDEX, optimizer hints)
@@ -20,7 +20,6 @@ from queries import QUERIES, load_sql
 class Variant:
     label: str
     setup: list[str] = field(default_factory=list)       # DDL run before (indexes)
-    teardown: list[str] = field(default_factory=list)    # DDL run after
     params: dict = field(default_factory=dict)           # overrides on query params
     session: dict = field(default_factory=dict)          # SET SESSION var = value
     rewrite: Callable[[str], str] | None = None          # SQL rewrite
@@ -45,13 +44,10 @@ class Experiment:
         return {**base, **self.defaults}
 
 
-def index(table: str, name: str, cols: str) -> tuple[str, str]:
-    return (f"CREATE INDEX {name} ON {table} ({cols})", f"DROP INDEX {name} ON {table}")
-
-
 def with_index(label: str, table: str, name: str, cols: str, **kw) -> Variant:
-    create, drop = index(table, name, cols)
-    return Variant(label, setup=[create], teardown=[drop], **kw)
+    # Teardown is done by run_experiments.restore_baseline(), which also handles
+    # InnoDB replacing the implicit FK index when an experiment index can serve the FK.
+    return Variant(label, setup=[f"CREATE INDEX {name} ON {table} ({cols})"], **kw)
 
 
 def hint(text: str) -> Callable[[str], str]:
@@ -138,6 +134,28 @@ EXPERIMENTS: list[Experiment] = [
         [
             Variant("FK index rating(movie_id)"),
             with_index("covering INDEX(movie_id, rating)", "rating", "ix_rating_movie_cov", "movie_id, rating"),
+        ],
+    ),
+    Experiment(
+        "E12", "Q8 per-movie averages: FK index vs covering (movie_id, rating)", "Q8",
+        "GROUP BY movie_id over all ratings: walking the FK index costs one clustered-index lookup "
+        "per rating; a covering index reads only the index.",
+        [
+            Variant("FK index rating(movie_id)"),
+            Variant("FK index ignored (full scan + temp table)",
+                    rewrite=replace("FROM rating\n", "FROM rating IGNORE INDEX (fk_rating_movie)\n")),
+            with_index("covering INDEX(movie_id, rating)", "rating", "ix_rating_movie_cov", "movie_id, rating"),
+        ],
+    ),
+    Experiment(
+        "E13", "Q10 genre x decade: index nested-loop vs covering index vs hash join", "Q10",
+        "Driving from movie_genre costs ~74M FK-index lookups on the full data; does a covering "
+        "index or one hash-join pass over rating do better?",
+        [
+            Variant("index nested-loop (FK index)"),
+            with_index("covering INDEX(movie_id, rating)", "rating", "ix_rating_movie_cov", "movie_id, rating"),
+            Variant("hash join (IGNORE INDEX)",
+                    rewrite=replace("FROM rating r\n", "FROM rating r IGNORE INDEX (fk_rating_movie)\n")),
         ],
     ),
     Experiment(
