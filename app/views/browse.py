@@ -3,17 +3,23 @@ import streamlit as st
 
 from db import cached_query, current_size, genres, open_movie, poster_url, timing
 
+# Tuned Q1 form (see sql/queries/q01_top_in_genre_tuned.sql): aggregate on the
+# integer movie_id so MySQL streams the GROUP BY, then fetch display columns.
 SQL = """
 SELECT m.movie_id, m.poster_path, m.title, m.release_year,
-       ROUND(AVG(r.rating), 2) AS avg_rating, COUNT(*) AS n_ratings, m.tmdb_vote_avg
-FROM genre g
-JOIN movie_genre mg ON mg.genre_id = g.genre_id
-JOIN movie m        ON m.movie_id  = mg.movie_id
-JOIN rating r       ON r.movie_id  = mg.movie_id
-WHERE g.name = %(genre)s
-  AND m.release_year BETWEEN %(y0)s AND %(y1)s
-GROUP BY m.movie_id, m.poster_path, m.title, m.release_year, m.tmdb_vote_avg
-HAVING COUNT(*) >= %(min_ratings)s
+       s.avg_rating, s.n_ratings, m.tmdb_vote_avg
+FROM (
+    SELECT mg.movie_id, ROUND(AVG(r.rating), 2) AS avg_rating, COUNT(*) AS n_ratings
+    FROM genre g
+    JOIN movie_genre mg ON mg.genre_id = g.genre_id
+    JOIN movie m        ON m.movie_id  = mg.movie_id
+    JOIN rating r       ON r.movie_id  = mg.movie_id
+    WHERE g.name = %(genre)s
+      AND m.release_year BETWEEN %(y0)s AND %(y1)s
+    GROUP BY mg.movie_id
+    HAVING COUNT(*) >= %(min_ratings)s
+) s
+JOIN movie m ON m.movie_id = s.movie_id
 ORDER BY avg_rating DESC, n_ratings DESC
 LIMIT %(limit)s
 """

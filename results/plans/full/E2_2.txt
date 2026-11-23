@@ -26,10 +26,10 @@ LIMIT 50
 
 
 -- EXPLAIN ANALYZE
--> Limit: 50 row(s)  (cost=3.13e+6 rows=50) (actual time=22494..22494 rows=50 loops=1)
-    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=3.13e+6 rows=31.1e+6) (actual time=22494..22494 rows=50 loops=1)
-        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=3.13e+6 rows=31.1e+6) (actual time=6.5..22427 rows=200812 loops=1)
-            -> Table scan on r  (cost=3.13e+6 rows=31.1e+6) (actual time=2.77..15728 rows=32e+6 loops=1)
+-> Limit: 50 row(s)  (cost=3.13e+6 rows=50) (actual time=13500..13500 rows=50 loops=1)
+    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=3.13e+6 rows=31.1e+6) (actual time=13500..13500 rows=50 loops=1)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=3.13e+6 rows=31.1e+6) (actual time=2.92..13458 rows=200812 loops=1)
+            -> Table scan on r  (cost=3.13e+6 rows=31.1e+6) (actual time=1.87..9195 rows=32e+6 loops=1)
 
 
--- timings (s): [19.0199, 19.4416, 19.3755]  median=19.3755
+-- timings (s): [11.7316, 11.614, 11.401]  median=11.614

@@ -1,0 +1,31 @@
+E8 [full] Large ORDER BY: small vs large sort_buffer_size
+Variant 4: sort_buffer 256 MB
+Question: When does MySQL switch from in-memory sort to external merge sort (Sort_merge_passes)?
+Session: {'sort_buffer_size': 268435456}
+Indexes: -
+
+-- SQL
+SELECT r.user_id, r.movie_id, r.rating, r.rated_at
+FROM rating r
+WHERE r.rated_at >= '2015-01-01'
+ORDER BY r.rating DESC, r.rated_at DESC
+LIMIT 10 OFFSET 1000000
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ALL | possible_keys=None | key=None | key_len=None | ref=None | rows=31133675 | filtered=33.33 | Extra=Using where; Using filesort
+
+-- EXPLAIN FORMAT=TREE
+-> Limit/Offset: 10/1000000 row(s)  (cost=3.13e+6 rows=10)
+    -> Sort: r.rating DESC, r.rated_at DESC, limit input to 1000010 row(s) per chunk  (cost=3.13e+6 rows=31.1e+6)
+        -> Filter: (r.rated_at >= TIMESTAMP'2015-01-01 00:00:00')  (cost=3.13e+6 rows=31.1e+6)
+            -> Table scan on r  (cost=3.13e+6 rows=31.1e+6)
+
+
+-- EXPLAIN ANALYZE
+-> Limit/Offset: 10/1000000 row(s)  (cost=3.13e+6 rows=10) (actual time=21318..21318 rows=10 loops=1)
+    -> Sort: r.rating DESC, r.rated_at DESC, limit input to 1000010 row(s) per chunk  (cost=3.13e+6 rows=31.1e+6) (actual time=21163..21292 rows=1e+6 loops=1)
+        -> Filter: (r.rated_at >= TIMESTAMP'2015-01-01 00:00:00')  (cost=3.13e+6 rows=31.1e+6) (actual time=3.07..11345 rows=12.9e+6 loops=1)
+            -> Table scan on r  (cost=3.13e+6 rows=31.1e+6) (actual time=2.89..8925 rows=32e+6 loops=1)
+
+
+-- timings (s): [19.5537, 18.5, 18.6634]  median=18.6634

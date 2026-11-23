@@ -32,7 +32,15 @@ if defaults:
         else:
             params[name] = float(col.number_input(name, value=value, step=0.5, key=key))
 
-st.code(render(q.sql, params), language="sql")
+sql = q.sql
+if q.tuned_file:
+    version = st.radio("SQL version", ["Tuned rewrite", "Original"], horizontal=True, key=f"lab_{qid}_version",
+                       help="Both return identical rows. The tuned rewrite aggregates on the integer movie_id "
+                            "(or per movie first), so MySQL can stream the GROUP BY. See results/FINDINGS.md.")
+    if version == "Original":
+        sql = q.original_sql
+
+st.code(render(sql, params), language="sql")
 
 b1, b2, b3, _ = st.columns([1, 1, 1.4, 3])
 run_clicked = b1.button("▶ Run", type="primary")
@@ -42,7 +50,7 @@ analyze_clicked = b3.button("EXPLAIN ANALYZE", help="Executes the query and repo
 
 if run_clicked:
     with st.spinner("Running..."):
-        df, secs = query(q.sql, params)
+        df, secs = query(sql, params)
     timing(secs)
     st.dataframe(df, hide_index=True, width="stretch")
 
@@ -50,14 +58,14 @@ if explain_clicked or analyze_clicked:
     conn = connection()
     try:
         cur = conn.cursor()
-        cur.execute("EXPLAIN " + q.sql, params)
+        cur.execute("EXPLAIN " + sql, params)
         tab = pd.DataFrame(cur.fetchall(), columns=[d[0] for d in cur.description])
         cur.close()
         st.markdown("**EXPLAIN** — access type (`ALL` = full scan, `ref`/`eq_ref`/`range` = index), "
                     "chosen key, estimated rows, and Extra (e.g. *Using filesort*, *Using index*)")
         st.dataframe(tab, hide_index=True, width="stretch")
         with st.spinner("EXPLAIN ANALYZE executes the query..." if analyze_clicked else "Planning..."):
-            tree = explain(conn, q.sql, params, analyze=analyze_clicked)
+            tree = explain(conn, sql, params, analyze=analyze_clicked)
         st.markdown("**EXPLAIN ANALYZE**" if analyze_clicked else "**EXPLAIN FORMAT=TREE**")
         st.code(tree, language="text")
     finally:

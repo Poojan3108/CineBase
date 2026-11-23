@@ -1,0 +1,55 @@
+E11 [full] Q1 join order: small vs large genre, optimizer vs forced order
+Variant 1: Film-Noir (small), optimizer order
+Question: Does MySQL drive the join from the small filtered table, and what if we force rating first?
+Session: -
+Indexes: -
+
+-- SQL
+SELECT m.movie_id,
+       m.title,
+       m.release_year,
+       ROUND(AVG(r.rating), 3) AS avg_rating,
+       COUNT(*)                AS n_ratings
+FROM genre g
+JOIN movie_genre mg ON mg.genre_id = g.genre_id
+JOIN rating r       ON r.movie_id  = mg.movie_id
+JOIN movie m        ON m.movie_id  = mg.movie_id
+WHERE g.name = 'Film-Noir'
+GROUP BY m.movie_id, m.title, m.release_year
+HAVING COUNT(*) >= 1000
+ORDER BY avg_rating DESC, n_ratings DESC
+LIMIT 20
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=g | partitions=None | type=const | possible_keys=PRIMARY,uq_genre_name | key=uq_genre_name | key_len=162 | ref=const | rows=1 | filtered=100.0 | Extra=Using index; Using temporary; Using filesort
+  id=1 | select_type=SIMPLE | table=mg | partitions=None | type=ref | possible_keys=PRIMARY,fk_mg_genre | key=fk_mg_genre | key_len=1 | ref=const | rows=353 | filtered=100.0 | Extra=Using index
+  id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_full.mg.movie_id | rows=1 | filtered=100.0 | Extra=None
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ref | possible_keys=fk_rating_movie | key=fk_rating_movie | key_len=4 | ref=cinebase_full.mg.movie_id | rows=300 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 20 row(s)
+    -> Sort: avg_rating DESC, n_ratings DESC
+        -> Filter: (count(0) >= 1000)
+            -> Table scan on <temporary>
+                -> Aggregate using temporary table
+                    -> Nested loop inner join  (cost=37243 rows=105928)
+                        -> Nested loop inner join  (cost=160 rows=353)
+                            -> Covering index lookup on mg using fk_mg_genre (genre_id='10')  (cost=36.5 rows=353)
+                            -> Single-row index lookup on m using PRIMARY (movie_id=mg.movie_id)  (cost=0.25 rows=1)
+                        -> Index lookup on r using fk_rating_movie (movie_id=mg.movie_id)  (cost=75.1 rows=300)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 20 row(s)  (actual time=1919..1919 rows=20 loops=1)
+    -> Sort: avg_rating DESC, n_ratings DESC  (actual time=1919..1919 rows=20 loops=1)
+        -> Filter: (`count(0)` >= 1000)  (actual time=1918..1918 rows=41 loops=1)
+            -> Table scan on <temporary>  (actual time=1918..1918 rows=350 loops=1)
+                -> Aggregate using temporary table  (actual time=1918..1918 rows=350 loops=1)
+                    -> Nested loop inner join  (cost=37243 rows=105928) (actual time=1.73..1507 rows=304710 loops=1)
+                        -> Nested loop inner join  (cost=160 rows=353) (actual time=0.143..1.8 rows=353 loops=1)
+                            -> Covering index lookup on mg using fk_mg_genre (genre_id='10')  (cost=36.5 rows=353) (actual time=0.122..0.29 rows=353 loops=1)
+                            -> Single-row index lookup on m using PRIMARY (movie_id=mg.movie_id)  (cost=0.25 rows=1) (actual time=0.00385..0.00389 rows=1 loops=353)
+                        -> Index lookup on r using fk_rating_movie (movie_id=mg.movie_id)  (cost=75.1 rows=300) (actual time=0.546..4.21 rows=863 loops=353)
+
+
+-- timings (s): [2.0448, 1.9739, 1.8462, 2.012, 1.9604]  median=1.9739

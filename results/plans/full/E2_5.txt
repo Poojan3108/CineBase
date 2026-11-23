@@ -25,9 +25,9 @@ LIMIT 50
 
 
 -- EXPLAIN ANALYZE
--> Limit: 50 row(s)  (cost=307272 rows=50) (actual time=1.43..1.46 rows=50 loops=1)
-    -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=307272 rows=507429) (actual time=1.43..1.46 rows=50 loops=1)
-        -> Covering index range scan on r using ix_tr over ('2023-01-01 00:00:00' <= rated_at AND 4.5 <= rating) (reverse)  (cost=307272 rows=1.52e+6) (actual time=1.42..1.44 rows=157 loops=1)
+-> Limit: 50 row(s)  (cost=307272 rows=50) (actual time=1.48..1.51 rows=50 loops=1)
+    -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=307272 rows=507429) (actual time=1.48..1.51 rows=50 loops=1)
+        -> Covering index range scan on r using ix_tr over ('2023-01-01 00:00:00' <= rated_at AND 4.5 <= rating) (reverse)  (cost=307272 rows=1.52e+6) (actual time=1.47..1.49 rows=157 loops=1)
 
 
--- timings (s): [0.0026, 0.0032, 0.0029, 0.0033, 0.0032]  median=0.0032
+-- timings (s): [0.0021, 0.0021, 0.002, 0.002, 0.0021]  median=0.0021

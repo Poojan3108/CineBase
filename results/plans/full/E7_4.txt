@@ -1,0 +1,50 @@
+E7 [full] Q9 tag search: prefix vs substring LIKE
+Variant 4: INDEX(tag_text), substring
+Question: LIKE 'x%' can range-scan an index on tag_text; LIKE '%x%' cannot.
+Session: -
+Indexes: ['CREATE INDEX ix_tag_text ON tag (tag_text)']
+
+-- SQL
+SELECT m.movie_id,
+       m.title,
+       m.release_year,
+       COUNT(*)                  AS n_tags,
+       COUNT(DISTINCT t.user_id) AS n_users
+FROM tag t
+JOIN movie m ON m.movie_id = t.movie_id
+WHERE t.tag_text LIKE '%time travel%'
+GROUP BY m.movie_id, m.title, m.release_year
+ORDER BY n_tags DESC, m.title
+LIMIT 20
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=t | partitions=None | type=index | possible_keys=fk_tag_movie | key=uq_tag_user_movie_text | key_len=1030 | ref=None | rows=1996554 | filtered=11.11 | Extra=Using where; Using index; Using temporary; Using filesort
+  id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_full.t.movie_id | rows=1 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 20 row(s)
+    -> Sort: n_tags DESC, m.title, limit input to 20 row(s) per chunk
+        -> Stream results
+            -> Group aggregate: count(0), count(distinct tag.user_id)
+                -> Sort: m.movie_id, m.title, m.release_year
+                    -> Stream results  (cost=278998 rows=221817)
+                        -> Nested loop inner join  (cost=278998 rows=221817)
+                            -> Filter: (t.tag_text like '%time travel%')  (cost=201362 rows=221817)
+                                -> Index scan on t using uq_tag_user_movie_text  (cost=201362 rows=2e+6)
+                            -> Single-row index lookup on m using PRIMARY (movie_id=t.movie_id)  (cost=0.25 rows=1)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 20 row(s)  (actual time=1064..1064 rows=20 loops=1)
+    -> Sort: n_tags DESC, m.title, limit input to 20 row(s) per chunk  (actual time=1064..1064 rows=20 loops=1)
+        -> Stream results  (actual time=1059..1064 rows=583 loops=1)
+            -> Group aggregate: count(0), count(distinct tag.user_id)  (actual time=1059..1063 rows=583 loops=1)
+                -> Sort: m.movie_id, m.title, m.release_year  (actual time=1059..1060 rows=5095 loops=1)
+                    -> Stream results  (cost=278998 rows=221817) (actual time=0.405..1051 rows=5095 loops=1)
+                        -> Nested loop inner join  (cost=278998 rows=221817) (actual time=0.402..1049 rows=5095 loops=1)
+                            -> Filter: (t.tag_text like '%time travel%')  (cost=201362 rows=221817) (actual time=0.388..1041 rows=5095 loops=1)
+                                -> Covering index scan on t using uq_tag_user_movie_text  (cost=201362 rows=2e+6) (actual time=0.0523..685 rows=2e+6 loops=1)
+                            -> Single-row index lookup on m using PRIMARY (movie_id=t.movie_id)  (cost=0.25 rows=1) (actual time=0.00153..0.00155 rows=1 loops=5095)
+
+
+-- timings (s): [1.037, 1.0103, 1.201, 0.9639, 0.9786]  median=1.0103

@@ -25,11 +25,11 @@ ORDER BY month
 
 
 -- EXPLAIN ANALYZE
--> Sort: `month`  (actual time=128..128 rows=1 loops=1)
-    -> Table scan on <temporary>  (actual time=128..128 rows=1 loops=1)
-        -> Aggregate using temporary table  (actual time=128..128 rows=1 loops=1)
-            -> Filter: ((r.rated_at >= TIMESTAMP'2015-06-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-07-01 00:00:00'))  (cost=43614 rows=216350) (actual time=2.43..79.5 rows=110504 loops=1)
-                -> Covering index range scan on r using ix_t over ('2015-06-01 00:00:00' <= rated_at < '2015-07-01 00:00:00')  (cost=43614 rows=216350) (actual time=2.42..54.1 rows=110504 loops=1)
+-> Sort: `month`  (actual time=203..203 rows=1 loops=1)
+    -> Table scan on <temporary>  (actual time=203..203 rows=1 loops=1)
+        -> Aggregate using temporary table  (actual time=203..203 rows=1 loops=1)
+            -> Filter: ((r.rated_at >= TIMESTAMP'2015-06-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-07-01 00:00:00'))  (cost=43614 rows=216350) (actual time=3.59..126 rows=110504 loops=1)
+                -> Covering index range scan on r using ix_t over ('2015-06-01 00:00:00' <= rated_at < '2015-07-01 00:00:00')  (cost=43614 rows=216350) (actual time=3.58..85.8 rows=110504 loops=1)
 
 
--- timings (s): [0.0731, 0.083, 0.0773, 0.1133, 0.1047]  median=0.083
+-- timings (s): [0.3022, 0.2426, 0.1867, 0.167, 0.1689]  median=0.1867

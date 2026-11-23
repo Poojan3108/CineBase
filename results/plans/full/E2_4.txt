@@ -26,10 +26,10 @@ LIMIT 50
 
 
 -- EXPLAIN ANALYZE
--> Limit: 50 row(s)  (cost=1.84e+6 rows=50) (actual time=2993..2993 rows=50 loops=1)
-    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=1.84e+6 rows=9.1e+6) (actual time=2993..2993 rows=50 loops=1)
-        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=1.84e+6 rows=9.1e+6) (actual time=2.37..2939 rows=200812 loops=1)
-            -> Index range scan on r using ix_rt over (4.5 <= rating AND '2023-01-01 00:00:00' <= rated_at)  (cost=1.84e+6 rows=9.1e+6) (actual time=2.36..1978 rows=4.69e+6 loops=1)
+-> Limit: 50 row(s)  (cost=1.84e+6 rows=50) (actual time=2058..2058 rows=50 loops=1)
+    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=1.84e+6 rows=9.1e+6) (actual time=2058..2058 rows=50 loops=1)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=1.84e+6 rows=9.1e+6) (actual time=1.11..2002 rows=200812 loops=1)
+            -> Index range scan on r using ix_rt over (4.5 <= rating AND '2023-01-01 00:00:00' <= rated_at)  (cost=1.84e+6 rows=9.1e+6) (actual time=1.11..1316 rows=4.69e+6 loops=1)
 
 
--- timings (s): [2.3413, 2.7001, 2.7112, 2.7059, 2.4049]  median=2.7001
+-- timings (s): [1.8591, 1.7947, 2.0021, 1.7479, 1.8706]  median=1.8591

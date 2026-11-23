@@ -1,0 +1,28 @@
+E3 [full] Q3 predicates: selectivity sweep, index range scan vs full scan
+Variant 15: since 2005-01-01: full scan
+Question: As the date range widens, when does a full scan beat the rated_at index (one clustered lookup per matching entry), and does the optimizer switch at the right point? Rows are counted inside MySQL so client transfer does not distort the timing.
+Session: -
+Indexes: -
+
+-- SQL
+SELECT COUNT(*) AS n_matching
+FROM rating r IGNORE INDEX (ix_t)
+WHERE r.rating   >= 4.5
+  AND r.rated_at >= '2005-01-01'
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ALL | possible_keys=None | key=None | key_len=None | ref=None | rows=31933782 | filtered=11.11 | Extra=Using where
+
+-- EXPLAIN FORMAT=TREE
+-> Aggregate: count(0)  (cost=3.57e+6 rows=1)
+    -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2005-01-01 00:00:00'))  (cost=3.21e+6 rows=3.55e+6)
+        -> Table scan on r  (cost=3.21e+6 rows=31.9e+6)
+
+
+-- EXPLAIN ANALYZE
+-> Aggregate: count(0)  (cost=3.57e+6 rows=1) (actual time=11671..11671 rows=1 loops=1)
+    -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2005-01-01 00:00:00'))  (cost=3.21e+6 rows=3.55e+6) (actual time=2.11..11412 rows=5.49e+6 loops=1)
+        -> Table scan on r  (cost=3.21e+6 rows=31.9e+6) (actual time=1.94..7323 rows=32e+6 loops=1)
+
+
+-- timings (s): [9.7333, 12.4392, 10.6428]  median=10.6428

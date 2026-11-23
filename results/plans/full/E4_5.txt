@@ -14,22 +14,22 @@ GROUP BY month
 ORDER BY month
 
 -- EXPLAIN
-  id=1 | select_type=SIMPLE | table=r | partitions=None | type=range | possible_keys=ix_t | key=ix_t | key_len=5 | ref=None | rows=15966891 | filtered=100.0 | Extra=Using where; Using index; Using temporary; Using filesort
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=range | possible_keys=ix_t | key=ix_t | key_len=5 | ref=None | rows=15566837 | filtered=100.0 | Extra=Using where; Using index; Using temporary; Using filesort
 
 -- EXPLAIN FORMAT=TREE
 -> Sort: month
     -> Table scan on <temporary>
         -> Aggregate using temporary table
-            -> Filter: ((r.rated_at >= TIMESTAMP'2005-01-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.22e+6 rows=16e+6)
-                -> Covering index range scan on r using ix_t over ('2005-01-01 00:00:00' <= rated_at < '2015-01-01 00:00:00')  (cost=3.22e+6 rows=16e+6)
+            -> Filter: ((r.rated_at >= TIMESTAMP'2005-01-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.14e+6 rows=15.6e+6)
+                -> Covering index range scan on r using ix_t over ('2005-01-01 00:00:00' <= rated_at < '2015-01-01 00:00:00')  (cost=3.14e+6 rows=15.6e+6)
 
 
 -- EXPLAIN ANALYZE
--> Sort: `month`  (actual time=7121..7121 rows=120 loops=1)
-    -> Table scan on <temporary>  (actual time=7121..7121 rows=120 loops=1)
-        -> Aggregate using temporary table  (actual time=7121..7121 rows=120 loops=1)
-            -> Filter: ((r.rated_at >= TIMESTAMP'2005-01-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.22e+6 rows=16e+6) (actual time=2.24..4413 rows=9.29e+6 loops=1)
-                -> Covering index range scan on r using ix_t over ('2005-01-01 00:00:00' <= rated_at < '2015-01-01 00:00:00')  (cost=3.22e+6 rows=16e+6) (actual time=2.24..2971 rows=9.29e+6 loops=1)
+-> Sort: `month`  (actual time=7248..7248 rows=120 loops=1)
+    -> Table scan on <temporary>  (actual time=7248..7248 rows=120 loops=1)
+        -> Aggregate using temporary table  (actual time=7248..7248 rows=120 loops=1)
+            -> Filter: ((r.rated_at >= TIMESTAMP'2005-01-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.14e+6 rows=15.6e+6) (actual time=2.53..4534 rows=9.29e+6 loops=1)
+                -> Covering index range scan on r using ix_t over ('2005-01-01 00:00:00' <= rated_at < '2015-01-01 00:00:00')  (cost=3.14e+6 rows=15.6e+6) (actual time=2.52..3069 rows=9.29e+6 loops=1)
 
 
--- timings (s): [5.9498, 5.7341, 5.8142, 5.9507, 5.588]  median=5.8142
+-- timings (s): [6.7633, 6.2897, 5.6183, 6.0725, 8.12]  median=6.2897

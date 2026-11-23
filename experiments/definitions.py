@@ -38,7 +38,8 @@ class Experiment:
     shared_setup: list[str] = field(default_factory=list)  # ix_* indexes kept for all variants
 
     def base_sql(self) -> str:
-        return self.sql if self.sql else QUERIES[self.qid].sql
+        # Experiments measure the original formulations, not the tuned rewrites.
+        return self.sql if self.sql else QUERIES[self.qid].original_sql
 
     def base_params(self, size: str) -> dict:
         base = QUERIES[self.qid].params(size) if self.qid in QUERIES else {}

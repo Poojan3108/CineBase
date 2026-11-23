@@ -27,10 +27,10 @@ LIMIT 20
 
 
 -- EXPLAIN ANALYZE
--> Limit: 20 row(s)  (cost=30661 rows=20) (actual time=58.8..59 rows=20 loops=1)
-    -> Nested loop inner join  (cost=30661 rows=68096) (actual time=58.8..59 rows=20 loops=1)
-        -> Index lookup on r using ix_rating_user_time (user_id=175325) (reverse)  (cost=6827 rows=68096) (actual time=58.8..58.8 rows=20 loops=1)
-        -> Single-row index lookup on m using PRIMARY (movie_id=r.movie_id)  (cost=0.25 rows=1) (actual time=0.00633..0.00638 rows=1 loops=20)
+-> Limit: 20 row(s)  (cost=30661 rows=20) (actual time=70.2..70.3 rows=20 loops=1)
+    -> Nested loop inner join  (cost=30661 rows=68096) (actual time=70.2..70.3 rows=20 loops=1)
+        -> Index lookup on r using ix_rating_user_time (user_id=175325) (reverse)  (cost=6827 rows=68096) (actual time=70.2..70.2 rows=20 loops=1)
+        -> Single-row index lookup on m using PRIMARY (movie_id=r.movie_id)  (cost=0.25 rows=1) (actual time=0.00262..0.00264 rows=1 loops=20)
 
 
--- timings (s): [0.0624, 0.0781, 0.0568, 0.0563, 0.0624]  median=0.0624
+-- timings (s): [0.0626, 0.0731, 0.0754, 0.067, 0.0744]  median=0.0731

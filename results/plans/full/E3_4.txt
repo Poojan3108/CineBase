@@ -1,35 +1,28 @@
-E3 [full] Q3 selectivity sweep on INDEX(rated_at)
-Variant 4: since 2015-01-01
-Question: As the date range widens, when does MySQL abandon the index for a table scan?
+E3 [full] Q3 predicates: selectivity sweep, index range scan vs full scan
+Variant 4: since 2022-01-01: optimizer's choice
+Question: As the date range widens, when does a full scan beat the rated_at index (one clustered lookup per matching entry), and does the optimizer switch at the right point? Rows are counted inside MySQL so client transfer does not distort the timing.
 Session: -
-Indexes: ['CREATE INDEX ix_t ON rating (rated_at)']
+Indexes: -
 
 -- SQL
-SELECT r.user_id,
-       r.movie_id,
-       r.rating,
-       r.rated_at
+SELECT COUNT(*) AS n_matching
 FROM rating r
 WHERE r.rating   >= 4.5
-  AND r.rated_at >= '2015-01-01'
-ORDER BY r.rated_at DESC
-LIMIT 1000000000
+  AND r.rated_at >= '2022-01-01'
 
 -- EXPLAIN
-  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ALL | possible_keys=ix_t | key=None | key_len=None | ref=None | rows=31933782 | filtered=16.66 | Extra=Using where; Using filesort
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=range | possible_keys=ix_t | key=ix_t | key_len=5 | ref=None | rows=3538590 | filtered=33.33 | Extra=Using index condition; Using where
 
 -- EXPLAIN FORMAT=TREE
--> Limit: 1000000000 row(s)  (cost=3.21e+6 rows=31.9e+6)
-    -> Sort: r.rated_at DESC, limit input to 1000000000 row(s) per chunk  (cost=3.21e+6 rows=31.9e+6)
-        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.21e+6 rows=31.9e+6)
-            -> Table scan on r  (cost=3.21e+6 rows=31.9e+6)
+-> Aggregate: count(0)  (cost=1.71e+6 rows=1)
+    -> Filter: (r.rating >= 4.5)  (cost=1.59e+6 rows=1.18e+6)
+        -> Index range scan on r using ix_t over ('2022-01-01 00:00:00' <= rated_at), with index condition: (r.rated_at >= TIMESTAMP'2022-01-01 00:00:00')  (cost=1.59e+6 rows=3.54e+6)
 
 
 -- EXPLAIN ANALYZE
--> Limit: 1000000000 row(s)  (cost=3.21e+6 rows=31.9e+6) (actual time=23821..24484 rows=3.34e+6 loops=1)
-    -> Sort: r.rated_at DESC, limit input to 1000000000 row(s) per chunk  (cost=3.21e+6 rows=31.9e+6) (actual time=23821..24251 rows=3.34e+6 loops=1)
-        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.21e+6 rows=31.9e+6) (actual time=1.83..21637 rows=3.34e+6 loops=1)
-            -> Table scan on r  (cost=3.21e+6 rows=31.9e+6) (actual time=1.69..14857 rows=32e+6 loops=1)
+-> Aggregate: count(0)  (cost=1.71e+6 rows=1) (actual time=10189..10189 rows=1 loops=1)
+    -> Filter: (r.rating >= 4.5)  (cost=1.59e+6 rows=1.18e+6) (actual time=39.2..10162 rows=422724 loops=1)
+        -> Index range scan on r using ix_t over ('2022-01-01 00:00:00' <= rated_at), with index condition: (r.rated_at >= TIMESTAMP'2022-01-01 00:00:00')  (cost=1.59e+6 rows=3.54e+6) (actual time=39.2..9903 rows=1.71e+6 loops=1)
 
 
--- timings (s): [41.9448, 38.6658, 41.6303]  median=41.6303
+-- timings (s): [9.6752, 9.4374, 9.6906]  median=9.6752

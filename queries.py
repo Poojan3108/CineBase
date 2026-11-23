@@ -25,9 +25,16 @@ class Query:
     file: str
     defaults: dict = field(default_factory=dict)       # shared defaults
     size_defaults: dict = field(default_factory=dict)  # {"small": {...}, "full": {...}}
+    tuned_file: str | None = None                      # equivalent rewrite (same result, faster)
 
     @property
     def sql(self) -> str:
+        """The SQL the app runs: the tuned rewrite when one exists."""
+        return load_sql(self.tuned_file or self.file)
+
+    @property
+    def original_sql(self) -> str:
+        """The proposal's original formulation (what the experiments measure)."""
         return load_sql(self.file)
 
     def params(self, size: str, **overrides) -> dict:
@@ -44,7 +51,8 @@ def load_sql(file: str) -> str:
 QUERIES: dict[str, Query] = {q.qid: q for q in [
     Query("Q1", "Top-rated movies in a genre (min. N ratings)", "q01_top_in_genre.sql",
           {"genre": "Sci-Fi", "limit": 20},
-          {"small": {"min_ratings": 50}, "full": {"min_ratings": 1000}}),
+          {"small": {"min_ratings": 50}, "full": {"min_ratings": 1000}},
+          tuned_file="q01_top_in_genre_tuned.sql"),
     Query("Q2", "A user's most recent ratings", "q02_user_recent.sql",
           {"limit": 20},
           # Heavy raters make the sort visible; chosen from the data (see README).
@@ -56,7 +64,8 @@ QUERIES: dict[str, Query] = {q.qid: q for q in [
           {"start": "2015-01-01", "end": "2016-01-01"}),
     Query("Q5", "Directors (min. K films) with the highest audience rating", "q05_top_directors.sql",
           {"min_films": 5, "limit": 20},
-          {"small": {"min_ratings": 100}, "full": {"min_ratings": 10000}}),
+          {"small": {"min_ratings": 100}, "full": {"min_ratings": 10000}},
+          tuned_file="q05_top_directors_tuned.sql"),
     Query("Q6", "Actors most often in films earning > M x budget", "q06_profitable_actors.sql",
           {"min_budget": 1_000_000, "multiple": 3, "top_billed": 10, "limit": 20}),
     Query("Q7", "People who loved movie X also loved...", "q07_also_loved.sql",
@@ -68,7 +77,8 @@ QUERIES: dict[str, Query] = {q.qid: q for q in [
           {"small": {"min_ratings": 20, "min_votes": 500}, "full": {"min_ratings": 500, "min_votes": 1000}}),
     Query("Q9", "Movies with a tag matching a pattern", "q09_tag_search.sql",
           {"pattern": "%time travel%", "limit": 20}),
-    Query("Q10", "Average rating of each genre by release decade", "q10_genre_by_decade.sql"),
+    Query("Q10", "Average rating of each genre by release decade", "q10_genre_by_decade.sql",
+          tuned_file="q10_genre_by_decade_tuned.sql"),
 ]}
 
 UPSERT_RATING_SQL = load_sql("upsert_rating.sql")
@@ -122,6 +132,7 @@ def main() -> None:
     ap.add_argument("--size", choices=["small", "full"], default="small")
     ap.add_argument("--only", nargs="*", help="query ids, e.g. Q1 Q7")
     ap.add_argument("--rows", type=int, default=5, help="rows to print per query")
+    ap.add_argument("--original", action="store_true", help="run the original SQL, not the tuned rewrites")
     args = ap.parse_args()
 
     conn = connect(args.size)
@@ -129,8 +140,10 @@ def main() -> None:
         if args.only and qid not in args.only:
             continue
         params = q.params(args.size)
-        cols, rows, secs = run(conn, q.sql, params)
-        print(f"\n{qid} {q.title}  [{len(rows)} rows, {secs:.3f}s]  params={params}")
+        sql = q.original_sql if args.original else q.sql
+        cols, rows, secs = run(conn, sql, params)
+        tag = " (tuned SQL)" if q.tuned_file and not args.original else ""
+        print(f"\n{qid} {q.title}{tag}  [{len(rows)} rows, {secs:.3f}s]  params={params}")
         print("   ", cols)
         for r in rows[: args.rows]:
             print("   ", tuple(str(v)[:60] for v in r))

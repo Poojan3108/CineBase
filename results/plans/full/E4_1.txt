@@ -25,11 +25,11 @@ ORDER BY month
 
 
 -- EXPLAIN ANALYZE
--> Sort: `month`  (actual time=11459..11459 rows=1 loops=1)
-    -> Table scan on <temporary>  (actual time=11459..11459 rows=1 loops=1)
-        -> Aggregate using temporary table  (actual time=11459..11459 rows=1 loops=1)
-            -> Filter: ((r.rated_at >= TIMESTAMP'2015-06-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-07-01 00:00:00'))  (cost=3.21e+6 rows=3.55e+6) (actual time=4.76..11423 rows=110504 loops=1)
-                -> Table scan on r  (cost=3.21e+6 rows=31.9e+6) (actual time=0.88..8420 rows=32e+6 loops=1)
+-> Sort: `month`  (actual time=31867..31867 rows=1 loops=1)
+    -> Table scan on <temporary>  (actual time=31866..31866 rows=1 loops=1)
+        -> Aggregate using temporary table  (actual time=31866..31866 rows=1 loops=1)
+            -> Filter: ((r.rated_at >= TIMESTAMP'2015-06-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-07-01 00:00:00'))  (cost=3.21e+6 rows=3.55e+6) (actual time=13.7..31759 rows=110504 loops=1)
+                -> Table scan on r  (cost=3.21e+6 rows=31.9e+6) (actual time=4.38..23589 rows=32e+6 loops=1)
 
 
--- timings (s): [9.5675, 9.8546, 9.5378, 9.6878, 9.3551]  median=9.5675
+-- timings (s): [27.6123, 23.3499, 25.0967]  median=25.0967

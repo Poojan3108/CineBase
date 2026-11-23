@@ -1,0 +1,28 @@
+E3 [full] Q3 predicates: selectivity sweep, index range scan vs full scan
+Variant 14: since 2005-01-01: FORCE INDEX
+Question: As the date range widens, when does a full scan beat the rated_at index (one clustered lookup per matching entry), and does the optimizer switch at the right point? Rows are counted inside MySQL so client transfer does not distort the timing.
+Session: -
+Indexes: -
+
+-- SQL
+SELECT COUNT(*) AS n_matching
+FROM rating r FORCE INDEX (ix_t)
+WHERE r.rating   >= 4.5
+  AND r.rated_at >= '2005-01-01'
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=range | possible_keys=ix_t | key=ix_t | key_len=5 | ref=None | rows=15966891 | filtered=33.33 | Extra=Using index condition; Using where
+
+-- EXPLAIN FORMAT=TREE
+-> Aggregate: count(0)  (cost=7.72e+6 rows=1)
+    -> Filter: (r.rating >= 4.5)  (cost=7.19e+6 rows=5.32e+6)
+        -> Index range scan on r using ix_t over ('2005-01-01 00:00:00' <= rated_at), with index condition: (r.rated_at >= TIMESTAMP'2005-01-01 00:00:00')  (cost=7.19e+6 rows=16e+6)
+
+
+-- EXPLAIN ANALYZE
+-> Aggregate: count(0)  (cost=7.72e+6 rows=1) (actual time=113487..113487 rows=1 loops=1)
+    -> Filter: (r.rating >= 4.5)  (cost=7.19e+6 rows=5.32e+6) (actual time=47.9..113158 rows=5.49e+6 loops=1)
+        -> Index range scan on r using ix_t over ('2005-01-01 00:00:00' <= rated_at), with index condition: (r.rated_at >= TIMESTAMP'2005-01-01 00:00:00')  (cost=7.19e+6 rows=16e+6) (actual time=47.9..110088 rows=22.2e+6 loops=1)
+
+
+-- timings (s): [115.7696]  median=115.7696

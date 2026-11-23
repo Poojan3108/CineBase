@@ -1,0 +1,66 @@
+E6 [full] Q5 directors: FK index vs covering (movie_id, rating)
+Variant 1: FK index rating(movie_id)
+Question: Same covering-index idea on a larger 4-way join + aggregation.
+Session: -
+Indexes: -
+
+-- SQL
+SELECT p.person_id,
+       p.name,
+       COUNT(DISTINCT cr.movie_id) AS n_films,
+       COUNT(*)                    AS n_ratings,
+       ROUND(AVG(r.rating), 3)     AS avg_rating
+FROM movie_crew cr
+JOIN person p ON p.person_id = cr.person_id
+JOIN movie m  ON m.movie_id  = cr.movie_id
+JOIN rating r ON r.movie_id  = m.movie_id
+WHERE cr.job = 'Director'
+GROUP BY p.person_id, p.name
+HAVING n_films >= 5
+   AND n_ratings >= 10000
+ORDER BY avg_rating DESC
+LIMIT 20
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=cr | partitions=None | type=index | possible_keys=PRIMARY,fk_crew_person | key=fk_crew_person | key_len=4 | ref=None | rows=1082569 | filtered=10.0 | Extra=Using where; Using index; Using temporary; Using filesort
+  id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_full.cr.movie_id | rows=1 | filtered=100.0 | Extra=Using index
+  id=1 | select_type=SIMPLE | table=p | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_full.cr.person_id | rows=1 | filtered=100.0 | Extra=None
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ref | possible_keys=fk_rating_movie | key=fk_rating_movie | key_len=4 | ref=cinebase_full.cr.movie_id | rows=375 | filtered=100.0 | Extra=None
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 20 row(s)
+    -> Sort: avg_rating DESC
+        -> Filter: ((n_films >= 5) and (n_ratings >= 10000))
+            -> Stream results
+                -> Group aggregate: avg(rating.rating), count(distinct movie_crew.movie_id), count(0)
+                    -> Sort: p.person_id, p.`name`
+                        -> Stream results  (cost=14.4e+6 rows=40.6e+6)
+                            -> Nested loop inner join  (cost=14.4e+6 rows=40.6e+6)
+                                -> Nested loop inner join  (cost=184959 rows=108257)
+                                    -> Nested loop inner join  (cost=147069 rows=108257)
+                                        -> Filter: (cr.job = 'Director')  (cost=109179 rows=108257)
+                                            -> Index scan on cr using fk_crew_person  (cost=109179 rows=1.08e+6)
+                                        -> Single-row covering index lookup on m using PRIMARY (movie_id=cr.movie_id)  (cost=0.25 rows=1)
+                                    -> Single-row index lookup on p using PRIMARY (person_id=cr.person_id)  (cost=0.25 rows=1)
+                                -> Index lookup on r using fk_rating_movie (movie_id=cr.movie_id)  (cost=93.8 rows=375)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 20 row(s)  (actual time=270106..270106 rows=20 loops=1)
+    -> Sort: avg_rating DESC  (actual time=270106..270106 rows=20 loops=1)
+        -> Filter: ((n_films >= 5) and (n_ratings >= 10000))  (actual time=254378..270105 rows=503 loops=1)
+            -> Stream results  (actual time=254378..270102 rows=8767 loops=1)
+                -> Group aggregate: avg(rating.rating), count(distinct movie_crew.movie_id), count(0)  (actual time=254378..270092 rows=8767 loops=1)
+                    -> Sort: p.person_id, p.`name`  (actual time=254224..257168 rows=34.2e+6 loops=1)
+                        -> Stream results  (cost=14.4e+6 rows=40.6e+6) (actual time=2.14..213106 rows=34.2e+6 loops=1)
+                            -> Nested loop inner join  (cost=14.4e+6 rows=40.6e+6) (actual time=2.14..198778 rows=34.2e+6 loops=1)
+                                -> Nested loop inner join  (cost=184959 rows=108257) (actual time=0.193..859 rows=22064 loops=1)
+                                    -> Nested loop inner join  (cost=147069 rows=108257) (actual time=0.187..810 rows=22064 loops=1)
+                                        -> Filter: (cr.job = 'Director')  (cost=109179 rows=108257) (actual time=0.166..644 rows=22064 loops=1)
+                                            -> Covering index scan on cr using fk_crew_person  (cost=109179 rows=1.08e+6) (actual time=0.163..491 rows=1.09e+6 loops=1)
+                                        -> Single-row covering index lookup on m using PRIMARY (movie_id=cr.movie_id)  (cost=0.25 rows=1) (actual time=0.00686..0.0069 rows=1 loops=22064)
+                                    -> Single-row index lookup on p using PRIMARY (person_id=cr.person_id)  (cost=0.25 rows=1) (actual time=0.00179..0.00185 rows=1 loops=22064)
+                                -> Index lookup on r using fk_rating_movie (movie_id=cr.movie_id)  (cost=93.8 rows=375) (actual time=1.3..8.85 rows=1551 loops=22064)
+
+
+-- timings (s): [265.5276]  median=265.5276

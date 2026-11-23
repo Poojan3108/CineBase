@@ -24,7 +24,7 @@ LIMIT 20
   id=1 | select_type=SIMPLE | table=g | partitions=None | type=const | possible_keys=PRIMARY,uq_genre_name | key=uq_genre_name | key_len=162 | ref=const | rows=1 | filtered=100.0 | Extra=Using index; Using temporary; Using filesort
   id=1 | select_type=SIMPLE | table=mg | partitions=None | type=ref | possible_keys=PRIMARY,fk_mg_genre | key=fk_mg_genre | key_len=1 | ref=const | rows=4907 | filtered=100.0 | Extra=Using index
   id=1 | select_type=SIMPLE | table=m | partitions=None | type=eq_ref | possible_keys=PRIMARY | key=PRIMARY | key_len=4 | ref=cinebase_full.mg.movie_id | rows=1 | filtered=100.0 | Extra=None
-  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ref | possible_keys=ix_rating_movie_cov | key=ix_rating_movie_cov | key_len=4 | ref=cinebase_full.mg.movie_id | rows=307 | filtered=100.0 | Extra=Using index
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ref | possible_keys=fk_rating_movie,ix_rating_movie_cov | key=ix_rating_movie_cov | key_len=4 | ref=cinebase_full.mg.movie_id | rows=222 | filtered=100.0 | Extra=Using index
 
 -- EXPLAIN FORMAT=TREE
 -> Limit: 20 row(s)
@@ -32,24 +32,24 @@ LIMIT 20
         -> Filter: (count(0) >= 1000)
             -> Table scan on <temporary>
                 -> Aggregate using temporary table
-                    -> Nested loop inner join  (cost=160613 rows=1.51e+6)
+                    -> Nested loop inner join  (cost=118147 rows=1.09e+6)
                         -> Nested loop inner join  (cost=2213 rows=4907)
                             -> Covering index lookup on mg using fk_mg_genre (genre_id='16')  (cost=495 rows=4907)
                             -> Single-row index lookup on m using PRIMARY (movie_id=mg.movie_id)  (cost=0.25 rows=1)
-                        -> Covering index lookup on r using ix_rating_movie_cov (movie_id=mg.movie_id)  (cost=1.53 rows=308)
+                        -> Covering index lookup on r using ix_rating_movie_cov (movie_id=mg.movie_id)  (cost=1.38 rows=222)
 
 
 -- EXPLAIN ANALYZE
--> Limit: 20 row(s)  (actual time=35700..35700 rows=20 loops=1)
-    -> Sort: avg_rating DESC, n_ratings DESC  (actual time=35700..35700 rows=20 loops=1)
-        -> Filter: (`count(0)` >= 1000)  (actual time=35696..35699 rows=594 loops=1)
-            -> Table scan on <temporary>  (actual time=35696..35699 rows=4797 loops=1)
-                -> Aggregate using temporary table  (actual time=35696..35696 rows=4797 loops=1)
-                    -> Nested loop inner join  (cost=160613 rows=1.51e+6) (actual time=0.26..2572 rows=5.72e+6 loops=1)
-                        -> Nested loop inner join  (cost=2213 rows=4907) (actual time=0.187..21.3 rows=4907 loops=1)
-                            -> Covering index lookup on mg using fk_mg_genre (genre_id='16')  (cost=495 rows=4907) (actual time=0.172..2.52 rows=4907 loops=1)
-                            -> Single-row index lookup on m using PRIMARY (movie_id=mg.movie_id)  (cost=0.25 rows=1) (actual time=0.00354..0.00358 rows=1 loops=4907)
-                        -> Covering index lookup on r using ix_rating_movie_cov (movie_id=mg.movie_id)  (cost=1.53 rows=308) (actual time=0.0175..0.439 rows=1165 loops=4907)
+-> Limit: 20 row(s)  (actual time=40262..40262 rows=20 loops=1)
+    -> Sort: avg_rating DESC, n_ratings DESC  (actual time=40262..40262 rows=20 loops=1)
+        -> Filter: (`count(0)` >= 1000)  (actual time=40260..40262 rows=594 loops=1)
+            -> Table scan on <temporary>  (actual time=40260..40262 rows=4797 loops=1)
+                -> Aggregate using temporary table  (actual time=40260..40260 rows=4797 loops=1)
+                    -> Nested loop inner join  (cost=118147 rows=1.09e+6) (actual time=0.263..2959 rows=5.72e+6 loops=1)
+                        -> Nested loop inner join  (cost=2213 rows=4907) (actual time=0.192..21.7 rows=4907 loops=1)
+                            -> Covering index lookup on mg using fk_mg_genre (genre_id='16')  (cost=495 rows=4907) (actual time=0.176..2.59 rows=4907 loops=1)
+                            -> Single-row index lookup on m using PRIMARY (movie_id=mg.movie_id)  (cost=0.25 rows=1) (actual time=0.00359..0.00363 rows=1 loops=4907)
+                        -> Covering index lookup on r using ix_rating_movie_cov (movie_id=mg.movie_id)  (cost=1.38 rows=222) (actual time=0.0161..0.511 rows=1165 loops=4907)
 
 
--- timings (s): [30.4501, 34.533, 33.6564]  median=33.6564
+-- timings (s): [29.5366, 33.5183, 38.3031]  median=33.5183
