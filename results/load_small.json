@@ -1,0 +1,84 @@
+{
+  "size": "small",
+  "database": "cinebase_small",
+  "tables": {
+    "movie": {
+      "rows": 9742,
+      "expected": 9742,
+      "load_seconds": 0.49,
+      "warnings": 0,
+      "data_mb": 2.5,
+      "index_mb": 0.0
+    },
+    "genre": {
+      "rows": 19,
+      "expected": 19,
+      "load_seconds": 0.01,
+      "warnings": 0,
+      "data_mb": 0.0,
+      "index_mb": 0.0
+    },
+    "movie_genre": {
+      "rows": 22050,
+      "expected": 22050,
+      "load_seconds": 0.23,
+      "warnings": 0,
+      "data_mb": 1.5,
+      "index_mb": 0.3
+    },
+    "app_user": {
+      "rows": 610,
+      "expected": 610,
+      "load_seconds": 0.02,
+      "warnings": 0,
+      "data_mb": 0.0,
+      "index_mb": 0.0
+    },
+    "rating": {
+      "rows": 100836,
+      "expected": 100836,
+      "load_seconds": 3.36,
+      "warnings": 0,
+      "data_mb": 3.5,
+      "index_mb": 1.5
+    },
+    "tag": {
+      "rows": 3683,
+      "expected": 3683,
+      "load_seconds": 0.23,
+      "warnings": 0,
+      "data_mb": 0.2,
+      "index_mb": 0.3
+    },
+    "person": {
+      "rows": 198739,
+      "expected": 198739,
+      "load_seconds": 5.64,
+      "warnings": 0,
+      "data_mb": 10.5,
+      "index_mb": 0.0
+    },
+    "movie_cast": {
+      "rows": 150141,
+      "expected": 150141,
+      "load_seconds": 4.21,
+      "warnings": 0,
+      "data_mb": 7.5,
+      "index_mb": 3.5
+    },
+    "movie_crew": {
+      "rows": 332090,
+      "expected": 332090,
+      "load_seconds": 11.9,
+      "warnings": 0,
+      "data_mb": 18.6,
+      "index_mb": 11.5
+    }
+  },
+  "steps": {
+    "integrity_check_seconds": 3.21,
+    "add_foreign_keys_seconds": 4.92,
+    "analyze_seconds": 0.19
+  },
+  "total_seconds": 35.7
+}
