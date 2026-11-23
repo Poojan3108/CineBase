@@ -6,12 +6,18 @@ project root if one exists. See .env.example.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
+
+# Windows consoles default to cp1252; titles, names and tags are full Unicode.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 DATA_DIR = ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"

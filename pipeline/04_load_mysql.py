@@ -98,19 +98,28 @@ def load(size: str) -> dict:
             loaded = cur.rowcount
             cur.execute("SHOW COUNT(*) WARNINGS")
             n_warn = cur.fetchone()[0]
-            cur.execute("SHOW WARNINGS LIMIT 5")
-            warnings = [w[2] for w in cur.fetchall()]
+            cur.execute("SHOW WARNINGS")  # up to max_error_count (1024) messages
+            all_warnings = [w[2] for w in cur.fetchall()]
             conn.commit()
         cur.execute(f"SELECT COUNT(*) FROM {table}")
         count = cur.fetchone()[0]
         expected = summary["rows"][table]
-        report["tables"][table] = {"rows": count, "expected": expected,
-                                   "load_seconds": t.seconds, "warnings": n_warn}
-        status = "OK" if count == expected else "MISMATCH"
+        # The UNIQUE key on tag is defined by MySQL's utf8mb4_0900_ai_ci collation, which
+        # equates a few characters that the Python de-duplication treats as different
+        # (e.g. 'l' and 'ł'). LOAD DATA LOCAL skips such rows with a duplicate-key warning;
+        # those are expected and recorded, anything else is an error.
+        dup_skipped = sum(1 for w in all_warnings if w.startswith("Duplicate entry"))
+        warnings = all_warnings[:5]
+        report["tables"][table] = {"rows": count, "expected": expected, "load_seconds": t.seconds,
+                                   "warnings": n_warn, "collation_duplicates_skipped": dup_skipped,
+                                   "sample_warnings": warnings}
+        ok = count == expected or (count + dup_skipped == expected and dup_skipped == n_warn)
+        status = "OK" if count == expected else (
+            f"OK ({dup_skipped} collation duplicates skipped)" if ok else "MISMATCH")
         print(f"    {count:,} rows (expected {expected:,}) {status}; {n_warn} warnings")
         for w in warnings:
             print(f"      warning: {w}")
-        if count != expected:
+        if not ok:
             raise SystemExit(f"Row count mismatch in {table}")
     cur.execute("SET SESSION unique_checks = 1")
 
