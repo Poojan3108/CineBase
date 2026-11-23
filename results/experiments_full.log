@@ -1,0 +1,16 @@
+MySQL 8.0.43, buffer pool 4.0 GiB, 13 experiments on full
+
+E1: Q2 user history: PK + filesort vs (user_id, rated_at)
+  1. PK only (filesort)                            median    0.0604s  keys=PRIMARY | PRIMARY  filesort=True  merge_passes=1
+  2. INDEX(user_id, rated_at)                      median    0.0624s  keys=ix_rating_user_time | PRIMARY  filesort=False  merge_passes=0
+
+E2: Q3 high recent ratings: five index alternatives
+  1. no index                                      median   18.4177s  keys=None  filesort=True  merge_passes=0
+  2. INDEX(rating)                                 median   19.3755s  keys=None  filesort=True  merge_passes=0
+  3. INDEX(rated_at)                               median    0.0701s  keys=ix_t  filesort=False  merge_passes=0
+  4. INDEX(rating, rated_at)                       median    2.7001s  keys=ix_rt  filesort=True  merge_passes=0
+  5. INDEX(rated_at, rating)                       median    0.0032s  keys=ix_tr  filesort=False  merge_passes=0
+
+E3: Q3 selectivity sweep on INDEX(rated_at)
+  1. since 2023-06-01                              median    2.7354s  keys=ix_t  filesort=False  merge_passes=0
+  2. since 2022-01-01                              median   14.6194s  keys=ix_t  filesort=False  merge_passes=0

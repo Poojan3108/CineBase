@@ -172,6 +172,12 @@ def main() -> None:
     cur.execute(f"SET SESSION max_execution_time = {MAX_EXEC_MS}")
     cur.execute("SELECT VERSION(), @@innodb_buffer_pool_size")
     version, bp = cur.fetchone()
+    cur.execute("SELECT DISTINCT index_name FROM information_schema.statistics "
+                "WHERE table_schema = DATABASE() AND index_name LIKE 'tx\\_%'")
+    tuned = [r[0] for r in cur.fetchall()]
+    if tuned:
+        raise SystemExit(f"Tuned indexes present ({', '.join(tuned)}); experiments must start from the "
+                         f"baseline. Run: python pipeline/05_apply_tuned_indexes.py --size {args.size} --drop")
     fixed = restore_baseline(cur)
     if fixed:
         print(f"Restored baseline physical design: {fixed}")

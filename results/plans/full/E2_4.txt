@@ -1,0 +1,35 @@
+E2 [full] Q3 high recent ratings: five index alternatives
+Variant 4: INDEX(rating, rated_at)
+Question: Which single-column or composite index serves two range predicates + ORDER BY best?
+Session: -
+Indexes: ['CREATE INDEX ix_rt ON rating (rating, rated_at)']
+
+-- SQL
+SELECT r.user_id,
+       r.movie_id,
+       r.rating,
+       r.rated_at
+FROM rating r
+WHERE r.rating   >= 4.5
+  AND r.rated_at >= '2023-01-01'
+ORDER BY r.rated_at DESC
+LIMIT 50
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=range | possible_keys=ix_rt | key=ix_rt | key_len=7 | ref=None | rows=9101632 | filtered=33.33 | Extra=Using where; Using index; Using filesort
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 50 row(s)  (cost=1.84e+6 rows=50)
+    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=1.84e+6 rows=9.1e+6)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=1.84e+6 rows=9.1e+6)
+            -> Covering index range scan on r using ix_rt over (4.5 <= rating AND '2023-01-01 00:00:00' <= rated_at)  (cost=1.84e+6 rows=9.1e+6)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 50 row(s)  (cost=1.84e+6 rows=50) (actual time=2993..2993 rows=50 loops=1)
+    -> Sort: r.rated_at DESC, limit input to 50 row(s) per chunk  (cost=1.84e+6 rows=9.1e+6) (actual time=2993..2993 rows=50 loops=1)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2023-01-01 00:00:00'))  (cost=1.84e+6 rows=9.1e+6) (actual time=2.37..2939 rows=200812 loops=1)
+            -> Index range scan on r using ix_rt over (4.5 <= rating AND '2023-01-01 00:00:00' <= rated_at)  (cost=1.84e+6 rows=9.1e+6) (actual time=2.36..1978 rows=4.69e+6 loops=1)
+
+
+-- timings (s): [2.3413, 2.7001, 2.7112, 2.7059, 2.4049]  median=2.7001
