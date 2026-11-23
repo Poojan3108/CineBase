@@ -1,0 +1,35 @@
+E3 [full] Q3 selectivity sweep on INDEX(rated_at)
+Variant 4: since 2015-01-01
+Question: As the date range widens, when does MySQL abandon the index for a table scan?
+Session: -
+Indexes: ['CREATE INDEX ix_t ON rating (rated_at)']
+
+-- SQL
+SELECT r.user_id,
+       r.movie_id,
+       r.rating,
+       r.rated_at
+FROM rating r
+WHERE r.rating   >= 4.5
+  AND r.rated_at >= '2015-01-01'
+ORDER BY r.rated_at DESC
+LIMIT 1000000000
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ALL | possible_keys=ix_t | key=None | key_len=None | ref=None | rows=31933782 | filtered=16.66 | Extra=Using where; Using filesort
+
+-- EXPLAIN FORMAT=TREE
+-> Limit: 1000000000 row(s)  (cost=3.21e+6 rows=31.9e+6)
+    -> Sort: r.rated_at DESC, limit input to 1000000000 row(s) per chunk  (cost=3.21e+6 rows=31.9e+6)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.21e+6 rows=31.9e+6)
+            -> Table scan on r  (cost=3.21e+6 rows=31.9e+6)
+
+
+-- EXPLAIN ANALYZE
+-> Limit: 1000000000 row(s)  (cost=3.21e+6 rows=31.9e+6) (actual time=23821..24484 rows=3.34e+6 loops=1)
+    -> Sort: r.rated_at DESC, limit input to 1000000000 row(s) per chunk  (cost=3.21e+6 rows=31.9e+6) (actual time=23821..24251 rows=3.34e+6 loops=1)
+        -> Filter: ((r.rating >= 4.5) and (r.rated_at >= TIMESTAMP'2015-01-01 00:00:00'))  (cost=3.21e+6 rows=31.9e+6) (actual time=1.83..21637 rows=3.34e+6 loops=1)
+            -> Table scan on r  (cost=3.21e+6 rows=31.9e+6) (actual time=1.69..14857 rows=32e+6 loops=1)
+
+
+-- timings (s): [41.9448, 38.6658, 41.6303]  median=41.6303

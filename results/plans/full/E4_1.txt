@@ -1,0 +1,35 @@
+E4 [full] Q4 monthly counts: narrow vs wide range, with/without INDEX(rated_at)
+Variant 1: no index, 1 month
+Question: Narrow ranges should use the index; wide ranges should prefer a full scan.
+Session: -
+Indexes: -
+
+-- SQL
+SELECT EXTRACT(YEAR_MONTH FROM r.rated_at) AS month,
+       COUNT(*)                             AS n_ratings
+FROM rating r
+WHERE r.rated_at >= '2015-06-01'
+  AND r.rated_at <  '2015-07-01'
+GROUP BY month
+ORDER BY month
+
+-- EXPLAIN
+  id=1 | select_type=SIMPLE | table=r | partitions=None | type=ALL | possible_keys=None | key=None | key_len=None | ref=None | rows=31933782 | filtered=11.11 | Extra=Using where; Using temporary; Using filesort
+
+-- EXPLAIN FORMAT=TREE
+-> Sort: month
+    -> Table scan on <temporary>
+        -> Aggregate using temporary table
+            -> Filter: ((r.rated_at >= TIMESTAMP'2015-06-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-07-01 00:00:00'))  (cost=3.21e+6 rows=3.55e+6)
+                -> Table scan on r  (cost=3.21e+6 rows=31.9e+6)
+
+
+-- EXPLAIN ANALYZE
+-> Sort: `month`  (actual time=11459..11459 rows=1 loops=1)
+    -> Table scan on <temporary>  (actual time=11459..11459 rows=1 loops=1)
+        -> Aggregate using temporary table  (actual time=11459..11459 rows=1 loops=1)
+            -> Filter: ((r.rated_at >= TIMESTAMP'2015-06-01 00:00:00') and (r.rated_at < TIMESTAMP'2015-07-01 00:00:00'))  (cost=3.21e+6 rows=3.55e+6) (actual time=4.76..11423 rows=110504 loops=1)
+                -> Table scan on r  (cost=3.21e+6 rows=31.9e+6) (actual time=0.88..8420 rows=32e+6 loops=1)
+
+
+-- timings (s): [9.5675, 9.8546, 9.5378, 9.6878, 9.3551]  median=9.5675

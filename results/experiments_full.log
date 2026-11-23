@@ -14,3 +14,20 @@ E2: Q3 high recent ratings: five index alternatives
 E3: Q3 selectivity sweep on INDEX(rated_at)
   1. since 2023-06-01                              median    2.7354s  keys=ix_t  filesort=False  merge_passes=0
   2. since 2022-01-01                              median   14.6194s  keys=ix_t  filesort=False  merge_passes=0
+  3. since 2020-01-01                              median   26.5872s  keys=None  filesort=True  merge_passes=26
+  4. since 2015-01-01                              median   41.6303s  keys=None  filesort=True  merge_passes=72
+  5. since 2005-01-01                              median   43.3051s  keys=None  filesort=True  merge_passes=119
+  6. since 1995-01-01                              median   49.7874s  keys=None  filesort=True  merge_passes=165
+
+E4: Q4 monthly counts: narrow vs wide range, with/without INDEX(rated_at)
+  1. no index, 1 month                             median    9.5675s  keys=None  filesort=True  merge_passes=0
+  2. no index, 10 years                            median   11.9777s  keys=None  filesort=True  merge_passes=0
+  3. INDEX(rated_at), 1 month                      median    0.0830s  keys=ix_t  filesort=True  merge_passes=0
+  4. INDEX(rated_at), 10 years                     median    5.9730s  keys=ix_t  filesort=True  merge_passes=0
+  5. INDEX(rated_at), 10 years, FORCE INDEX        median    5.8142s  keys=ix_t  filesort=True  merge_passes=0
+
+E5: Q1 genre top list: FK index vs covering (movie_id, rating)
+  1. FK index rating(movie_id)                     median   65.1066s  keys=uq_genre_name | fk_mg_genre | PRIMARY | fk_rating_movie  filesort=True  merge_passes=0
+  2. covering INDEX(movie_id, rating)              median   33.6564s  keys=uq_genre_name | fk_mg_genre | PRIMARY | ix_rating_movie_cov  filesort=True  merge_passes=0
+
+E6: Q5 directors: FK index vs covering (movie_id, rating)

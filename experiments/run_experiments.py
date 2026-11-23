@@ -55,7 +55,7 @@ def execute_and_drain(cur, sql: str, params: dict) -> tuple[float, int]:
 BASELINE_FK_INDEXES = [("rating", "fk_rating_movie", "movie_id"), ("tag", "fk_tag_movie", "movie_id")]
 
 
-def restore_baseline(cur) -> list[str]:
+def restore_baseline(cur, keep: set[str] = frozenset()) -> list[str]:
     """Return rating/tag to the baseline physical design.
 
     Experiment indexes are all named ix_*. Note: when an experiment index such as
@@ -72,10 +72,14 @@ def restore_baseline(cur) -> list[str]:
         if fk_index not in names:
             done.append(f"CREATE INDEX {fk_index} ON {table} ({column})")
             cur.execute(done[-1])
-        for name in sorted(n for n in names if n.startswith("ix_")):
+        for name in sorted(n for n in names if n.startswith("ix_") and n not in keep):
             done.append(f"DROP INDEX {name} ON {table}")
             cur.execute(done[-1])
     return done
+
+
+def shared_indexes(exp: Experiment) -> set[str]:
+    return {stmt.split()[2] for stmt in exp.shared_setup if stmt.upper().startswith("CREATE INDEX")}
 
 
 def tables_in(ddl: list[str]) -> set[str]:
@@ -155,7 +159,7 @@ def run_variant(conn, size: str, exp: Experiment, idx: int, v: Variant, runs: in
     finally:
         for var, value in defaults.items():
             cur.execute(f"SET SESSION {var} = %s", (value,))
-        restore_baseline(cur)  # replaces per-variant teardown (see docstring)
+        restore_baseline(cur, keep=shared_indexes(exp))  # replaces per-variant teardown
         cur.close()
     return row
 
@@ -165,6 +169,8 @@ def main() -> None:
     ap.add_argument("--size", choices=["small", "full"], required=True)
     ap.add_argument("--only", nargs="*", help="experiment ids, e.g. E1 E5")
     ap.add_argument("--runs", type=int, default=5)
+    ap.add_argument("--skip-done", action="store_true",
+                    help="resume: skip experiments whose variants are all in the results CSV")
     args = ap.parse_args()
 
     conn = connect(args.size, autocommit=True)
@@ -190,30 +196,59 @@ def main() -> None:
     selected = [e for e in EXPERIMENTS if (not args.only or e.eid in args.only) and args.size in e.sizes]
     print(f"MySQL {version}, buffer pool {int(bp) / 2**30:.1f} GiB, {len(selected)} experiments on {args.size}")
 
-    # Keep earlier results for experiments not re-run this time.
-    existing = []
+    previous = []
     if out_csv.exists():
         with out_csv.open(newline="", encoding="utf-8") as f:
-            existing = [r for r in csv.DictReader(f) if r["experiment"] not in {e.eid for e in selected}]
+            previous = list(csv.DictReader(f))
+    if args.skip_done:
+        done = {e.eid for e in selected
+                if sum(1 for r in previous if r["experiment"] == e.eid and not r.get("error"))
+                == len(e.variants)}
+        if done:
+            print(f"Skipping experiments already complete in {out_csv.name}: {sorted(done)}")
+        selected = [e for e in selected if e.eid not in done]
+    # Keep earlier results for experiments not re-run this time.
+    existing = [r for r in previous if r["experiment"] not in {e.eid for e in selected}]
+
+    def write_csv(rows: list[dict]) -> None:
+        """Rewritten after every variant, so an interrupted run loses nothing."""
+        fields = list(dict.fromkeys(k for r in rows for k in r))
+        tmp = out_csv.with_suffix(".csv.tmp")
+        with tmp.open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=fields)
+            w.writeheader()
+            w.writerows(rows)
+        tmp.replace(out_csv)
 
     results = []
     for exp in selected:
+        if exp.shared_setup:
+            c = conn.cursor()
+            t0 = time.perf_counter()
+            for stmt in exp.shared_setup:
+                c.execute(stmt)
+            for table in tables_in(exp.shared_setup):
+                c.execute(f"ANALYZE TABLE {table}")
+                c.fetchall()
+            print(f"  shared setup {exp.shared_setup} {time.perf_counter() - t0:.1f}s")
+            c.close()
         print(f"\n{exp.eid}: {exp.title}")
         for i, v in enumerate(exp.variants, 1):
             r = run_variant(conn, args.size, exp, i, v, args.runs, plan_dir)
             r["run_at"] = datetime.now().isoformat(timespec="seconds")
             results.append(r)
+            write_csv(existing + results)
             if not r["error"]:
                 print(f"  {i}. {v.label:<45} median {r['median_s']:>9.4f}s  "
                       f"keys={r['keys_used']}  filesort={r['uses_filesort']}  "
                       f"merge_passes={r['st_Sort_merge_passes']}")
+        if exp.shared_setup:
+            c = conn.cursor()
+            restore_baseline(c)
+            c.close()
     conn.close()
 
-    fields = list(dict.fromkeys(k for r in existing + results for k in r))
-    with out_csv.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=fields)
-        w.writeheader()
-        w.writerows(existing + results)
+    write_csv(existing + results)
     print(f"\nWrote {out_csv} and plans in {plan_dir}")
 
 

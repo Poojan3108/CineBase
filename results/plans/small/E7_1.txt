@@ -35,16 +35,16 @@ LIMIT 20
 
 
 -- EXPLAIN ANALYZE
--> Limit: 20 row(s)  (actual time=2.57..2.58 rows=13 loops=1)
-    -> Sort: n_tags DESC, m.title, limit input to 20 row(s) per chunk  (actual time=2.57..2.58 rows=13 loops=1)
-        -> Stream results  (actual time=2.54..2.55 rows=13 loops=1)
-            -> Group aggregate: count(0), count(distinct tag.user_id)  (actual time=2.53..2.54 rows=13 loops=1)
-                -> Sort: m.movie_id, m.title, m.release_year  (actual time=2.52..2.52 rows=16 loops=1)
-                    -> Stream results  (cost=515 rows=409) (actual time=0.34..2.49 rows=16 loops=1)
-                        -> Nested loop inner join  (cost=515 rows=409) (actual time=0.337..2.47 rows=16 loops=1)
-                            -> Filter: (t.tag_text like 'time travel%')  (cost=372 rows=409) (actual time=0.323..2.38 rows=16 loops=1)
-                                -> Covering index scan on t using uq_tag_user_movie_text  (cost=372 rows=3683) (actual time=0.0567..1.98 rows=3683 loops=1)
-                            -> Single-row index lookup on m using PRIMARY (movie_id=t.movie_id)  (cost=0.25 rows=1) (actual time=0.00556..0.00559 rows=1 loops=16)
+-> Limit: 20 row(s)  (actual time=1.26..1.26 rows=13 loops=1)
+    -> Sort: n_tags DESC, m.title, limit input to 20 row(s) per chunk  (actual time=1.26..1.26 rows=13 loops=1)
+        -> Stream results  (actual time=1.24..1.25 rows=13 loops=1)
+            -> Group aggregate: count(0), count(distinct tag.user_id)  (actual time=1.24..1.24 rows=13 loops=1)
+                -> Sort: m.movie_id, m.title, m.release_year  (actual time=1.24..1.24 rows=16 loops=1)
+                    -> Stream results  (cost=515 rows=409) (actual time=0.179..1.22 rows=16 loops=1)
+                        -> Nested loop inner join  (cost=515 rows=409) (actual time=0.177..1.22 rows=16 loops=1)
+                            -> Filter: (t.tag_text like 'time travel%')  (cost=372 rows=409) (actual time=0.17..1.19 rows=16 loops=1)
+                                -> Covering index scan on t using uq_tag_user_movie_text  (cost=372 rows=3683) (actual time=0.0313..0.984 rows=3683 loops=1)
+                            -> Single-row index lookup on m using PRIMARY (movie_id=t.movie_id)  (cost=0.25 rows=1) (actual time=0.00154..0.00158 rows=1 loops=16)
 
 
--- timings (s): [0.0022, 0.002, 0.0022, 0.0025, 0.0056]  median=0.0022
+-- timings (s): [0.0023, 0.0021, 0.0019, 0.0017, 0.0017]  median=0.0019

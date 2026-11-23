@@ -35,6 +35,7 @@ class Experiment:
     sql: str | None = None      # custom SQL (when qid == "custom")
     defaults: dict = field(default_factory=dict)
     sizes: tuple[str, ...] = ("small", "full")
+    shared_setup: list[str] = field(default_factory=list)  # ix_* indexes kept for all variants
 
     def base_sql(self) -> str:
         return self.sql if self.sql else QUERIES[self.qid].sql
@@ -75,6 +76,15 @@ LIMIT 10 OFFSET %(offset)s
 """.strip()
 
 
+# Q3's two range predicates, counted server-side (no rows sent to the client).
+SELECTIVITY_SQL = """
+SELECT COUNT(*) AS n_matching
+FROM rating r
+WHERE r.rating   >= %(min_rating)s
+  AND r.rated_at >= %(since)s
+""".strip()
+
+
 EXPERIMENTS: list[Experiment] = [
     # ---------------------------------------------------------------- indexing + sorting
     Experiment(
@@ -97,13 +107,21 @@ EXPERIMENTS: list[Experiment] = [
         ],
     ),
     Experiment(
-        "E3", "Q3 selectivity sweep on INDEX(rated_at)", "Q3",
-        "As the date range widens, when does MySQL abandon the index for a table scan?",
+        "E3", "Q3 predicates: selectivity sweep, index range scan vs full scan", "custom",
+        "As the date range widens, when does a full scan beat the rated_at index (one clustered "
+        "lookup per matching entry), and does the optimizer switch at the right point? Rows are "
+        "counted inside MySQL so client transfer does not distort the timing.",
         [
-            with_index(f"since {d}", "rating", "ix_t", "rated_at", params={"since": d, "limit": 1_000_000_000})
+            Variant(f"since {d}: {mode}", params={"since": d}, rewrite=rw)
             for d in ["2023-06-01", "2022-01-01", "2020-01-01", "2015-01-01", "2005-01-01", "1995-01-01"]
+            for mode, rw in [("optimizer's choice", None),
+                             ("FORCE INDEX", replace("FROM rating r", "FROM rating r FORCE INDEX (ix_t)")),
+                             ("full scan", replace("FROM rating r", "FROM rating r IGNORE INDEX (ix_t)"))]
         ],
+        sql=SELECTIVITY_SQL,
+        defaults={"min_rating": 4.5},
         sizes=("full",),
+        shared_setup=["CREATE INDEX ix_t ON rating (rated_at)"],
     ),
     Experiment(
         "E4", "Q4 monthly counts: narrow vs wide range, with/without INDEX(rated_at)", "Q4",
