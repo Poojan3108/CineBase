@@ -1,12 +1,14 @@
 """Query lab: run any workload query, show its plan, and browse experiment results."""
 import sys
+import time
 from pathlib import Path
 
+import mysql.connector
 import pandas as pd
 import streamlit as st
 
 from charts import timing_bars
-from db import connection, current_size, query, timing
+from db import connection, current_size, timing
 from queries import QUERIES, explain, render
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,17 +44,60 @@ if q.tuned_file:
 
 st.code(render(sql, params), language="sql")
 
-b1, b2, b3, _ = st.columns([1, 1, 1.4, 3])
+b1, b2, b3, _, b4 = st.columns([1, 1, 1.4, 1.6, 1.4])
 run_clicked = b1.button("▶ Run", type="primary")
 explain_clicked = b2.button("EXPLAIN")
 analyze_clicked = b3.button("EXPLAIN ANALYZE", help="Executes the query and reports actual rows and time "
                                                      "for each step of the plan.")
+limit_s = b4.number_input("Time limit (s)", min_value=5, max_value=600, value=60, step=5,
+                          help="MySQL max_execution_time for Run and EXPLAIN ANALYZE. Some original "
+                               "formulations take 5-10+ minutes on the full database.")
+
+INTERRUPTED = (1317, 3024)  # query interrupted / max_execution_time exceeded
+
+
+def _limited(conn):
+    cur = conn.cursor()
+    cur.execute("SET SESSION max_execution_time = %s", (int(limit_s * 1000),))
+    cur.close()
+
+
+def _unlimited(conn):
+    try:
+        cur = conn.cursor()
+        cur.execute("SET SESSION max_execution_time = 0")
+        cur.close()
+    except Exception:
+        pass
+
+
+def _timeout_note(what: str) -> None:
+    st.warning(f"{what} hit the {limit_s:g} s time limit and was stopped by MySQL. The saved full-length "
+               "measurements and plans are in the experiment results below (and results/FINDINGS.md).")
+
 
 if run_clicked:
-    with st.spinner("Running..."):
-        df, secs = query(sql, params)
-    timing(secs)
-    st.dataframe(df, hide_index=True, width="stretch")
+    conn = connection()
+    try:
+        _limited(conn)
+        cur = conn.cursor()
+        with st.spinner("Running..."):
+            t0 = time.perf_counter()
+            cur.execute(sql, params)
+            rows = cur.fetchall()
+            secs = time.perf_counter() - t0
+        df = pd.DataFrame(rows, columns=[d[0] for d in cur.description])
+        cur.close()
+        timing(secs)
+        st.dataframe(df, hide_index=True, width="stretch")
+    except mysql.connector.Error as e:
+        if e.errno in INTERRUPTED:
+            _timeout_note("The query")
+        else:
+            raise
+    finally:
+        _unlimited(conn)
+        conn.close()
 
 if explain_clicked or analyze_clicked:
     conn = connection()
@@ -64,11 +109,30 @@ if explain_clicked or analyze_clicked:
         st.markdown("**EXPLAIN** — access type (`ALL` = full scan, `ref`/`eq_ref`/`range` = index), "
                     "chosen key, estimated rows, and Extra (e.g. *Using filesort*, *Using index*)")
         st.dataframe(tab, hide_index=True, width="stretch")
+        if analyze_clicked:
+            _limited(conn)
         with st.spinner("EXPLAIN ANALYZE executes the query..." if analyze_clicked else "Planning..."):
             tree = explain(conn, sql, params, analyze=analyze_clicked)
+        interrupted = False
+        if analyze_clicked:
+            # On timeout MySQL still returns the plan (steps it reached show actual rows,
+            # the rest "never executed") and records warning 1317 instead of raising.
+            cur = conn.cursor()
+            cur.execute("SHOW WARNINGS")
+            interrupted = any(w[1] in INTERRUPTED for w in cur.fetchall())
+            cur.close()
         st.markdown("**EXPLAIN ANALYZE**" if analyze_clicked else "**EXPLAIN FORMAT=TREE**")
+        if interrupted:
+            _timeout_note("EXPLAIN ANALYZE")
+            st.caption("Partial plan: steps that ran show actual rows and times; the rest say *never executed*.")
         st.code(tree, language="text")
+    except mysql.connector.Error as e:
+        if e.errno in INTERRUPTED:
+            _timeout_note("EXPLAIN ANALYZE")
+        else:
+            raise
     finally:
+        _unlimited(conn)
         conn.close()
 
 # ---- experiment results -------------------------------------------------------------------

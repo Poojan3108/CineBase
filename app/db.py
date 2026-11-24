@@ -48,9 +48,14 @@ def query(sql: str, params: dict | tuple | None = None, size: str | None = None)
     return pd.DataFrame(rows, columns=cols), secs
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=12 * 3600, show_spinner=False)
 def cached_query(sql: str, params: dict | tuple | None, size: str) -> tuple[pd.DataFrame, float]:
-    """Cached SELECT; cache key includes the SQL, parameters and dataset size."""
+    """Cached SELECT; cache key includes the SQL, parameters and dataset size.
+
+    The TTL is long on purpose: the heavy aggregates (Q5, Q8, Q10) take 10-30 s on the full
+    database, and one upserted rating among 32M does not visibly change them. Results stay
+    warm for a whole session once each page has been opened.
+    """
     return query(sql, params, size)
 
 
