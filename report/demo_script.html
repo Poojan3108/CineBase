@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CineBase Demo Script</title>
+<style>
+  @page { size: Letter; margin: 0.6in 0.65in; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.42; color: #1a1a1a; }
+  h1 { font-size: 20pt; margin: 0 0 2px; }
+  h2 { font-size: 13.5pt; margin: 22px 0 6px; padding: 5px 9px; background: #1f3a5f; color: #fff; border-radius: 4px; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 14px 0 4px; color: #1f3a5f; page-break-after: avoid; }
+  .sub { color: #555; margin-bottom: 10px; }
+  .step { border-left: 4px solid #c9d6e8; padding: 4px 0 4px 10px; margin: 8px 0; page-break-inside: avoid; }
+  .do   { font-weight: 600; }
+  .do::before   { content: "DO  "; color: #b35900; font-weight: 700; }
+  .see::before  { content: "YOU'LL SEE  "; color: #2e7d32; font-weight: 700; }
+  .say { background: #f3f6fa; border-radius: 4px; padding: 6px 9px; margin-top: 4px; font-style: italic; }
+  .say::before { content: "SAY  "; color: #1f3a5f; font-weight: 700; font-style: normal; }
+  table { border-collapse: collapse; margin: 5px 0 6px; font-size: 9.5pt; }
+  th, td { border: 1px solid #c8ced6; padding: 3px 7px; text-align: left; vertical-align: top; }
+  th { background: #e9eef5; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  code { font-family: Consolas, monospace; font-size: 9.3pt; background: #eef1f4; padding: 0 3px; border-radius: 2px; }
+  .warn { border: 1px solid #e0a800; background: #fff8e1; padding: 6px 9px; border-radius: 4px; margin: 8px 0; page-break-inside: avoid; }
+  .time { float: right; font-weight: 400; font-size: 10pt; opacity: .85; }
+  .rub { font-size: 9.5pt; color: #555; margin-bottom: 4px; }
+  ol, ul { margin: 3px 0 3px 20px; padding: 0; }
+  .pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<h1>CineBase: demo script</h1>
+<div class="sub">DSCI 551 · MySQL 8 on MovieLens 32M + TMDB · about 12 minutes · every number below comes from the live <code>cinebase_full</code> database</div>
+
+<table>
+<tr><th>#</th><th>Section</th><th>Rubric criterion (points)</th><th>Time</th></tr>
+<tr><td>0</td><td>Opening</td><td>Clarity &amp; understanding (10)</td><td>0:30</td></tr>
+<tr><td>1</td><td>Data &amp; pipeline</td><td>Working database and loaded data (20)</td><td>2:00</td></tr>
+<tr><td>2</td><td>Queries in the app</td><td>Meaningful SQL query demonstration (20) + Interface (10)</td><td>3:00</td></tr>
+<tr><td>3</td><td>Physical-design experiments</td><td>Physical-design experiment (20)</td><td>3:00</td></tr>
+<tr><td>4</td><td>Live query plans</td><td>Query plans and performance (20)</td><td>2:30</td></tr>
+<tr><td>5</td><td>Small vs Full, wrap-up</td><td>Clarity (10)</td><td>0:45</td></tr>
+</table>
+
+<div class="warn"><b>Order matters.</b> Saving a rating in the app clears the whole result cache. So rate the movie <b>last</b> in Section 2, after Leaderboards and Trends. Never go back to Leaderboards or Trends after that, or they'll be slow again (45 s+).</div>
+
+<h2>Before class (15 minutes ahead)</h2>
+<ol>
+  <li><b>Plug in the charger.</b> Set <i>Settings → System → Power &amp; battery → Power mode</i> to <b>Best performance</b>. On battery the CPU is about 3× slower.</li>
+  <li>Open PowerShell in <code>C:\CineBase</code>, then run:<br>
+      <code>Set-ExecutionPolicy -Scope Process RemoteSigned; .\.venv\Scripts\Activate.ps1</code><br>
+      <code>python setup\check_mysql.py</code>. Every line should say <code>[OK]</code>. If MySQL is down, run <code>net start MySQL80</code> as Administrator.</li>
+  <li><code>streamlit run app\streamlit_app.py</code>. In the sidebar, select <b>Full - 32M ratings</b>.</li>
+  <li><b>Warm the cache</b> (results stay cached for 12 h):
+    <ul>
+      <li><b>Browse top movies</b>: open it with Sci-Fi / All. Also open Sci-Fi / <b>1980s</b> and Comedy / <b>1990s</b>, the exact views you'll show.</li>
+      <li><b>Movie details</b>: search <i>Spirited Away</i>, Open, then click every tab. In <i>Fans also loved</i>, click <b>Find fans' favourites</b>.</li>
+      <li><b>Leaderboards</b>: click all three tabs and wait for each.</li>
+      <li><b>Trends</b>: wait for the monthly chart, then turn on <b>Compute genre × decade table</b> (about 30 s).</li>
+    </ul></li>
+  <li><b>Don't</b> rate anything during warm-up. If you rehearsed with user 999999, delete it first (see the last page).</li>
+  <li>Open <code>results/FINDINGS.md</code> and <code>README.md</code> in a second window as a backup. Zoom the browser to about 110% so people can read it.</li>
+</ol>
+
+<h2>0 · Opening <span class="time">0:30</span></h2>
+<div class="step">
+  <div class="do">The app is on <b>Browse top movies</b> with Full selected.</div>
+  <div class="say">"Hi, I'm Poojan. My project is CineBase, a movie-analytics database in MySQL 8. It combines the MovieLens 32-million-rating dataset with film metadata from the TMDB API. I'll show the loaded data and pipeline, the queries running live through the app, then the physical-design experiments and query plans that explain why the queries are fast."</div>
+</div>
+
+<h2>1 · Working database and loaded data <span class="time">2:00</span></h2>
+<div class="rub">Rubric: live schema, real loaded records, acquisition/loading pipeline overview.</div>
+
+<div class="step">
+  <div class="do">Point at the sidebar caption.</div>
+  <div class="see"><b>87,585 movies · 200,948 users · ~31.9M ratings</b> (the rating count is the InnoDB estimate; the exact count is 32,000,204).</div>
+  <div class="say">"This is the live database: 87,585 movies, about 200,000 users and 32 million ratings. The counts are queried from MySQL every time the page loads."</div>
+</div>
+
+<div class="step">
+  <div class="do">Switch to <code>README.md</code> (pipeline table), or just describe it.</div>
+  <div class="say">"Data comes from two sources, joined on the TMDB id. MovieLens gives a ZIP of CSVs: movies, ratings, tags and links. From TMDB I fetched the 20,000 most-rated movies through the API, with cast and crew appended. The requests were throttled and retried, and every response is cached as JSON so the fetch can resume.<br>
+  The pipeline has five scripts. 01 downloads. 02 fetches from TMDB. 03 transforms: it pulls the year out of the title, splits the pipe-separated genres into a junction table, converts Unix timestamps to DATETIME, and turns TMDB's budget of 0 into NULL. 04 bulk-loads with <code>LOAD DATA LOCAL INFILE</code> and adds the foreign keys after the load. 05 builds the tuned indexes."</div>
+</div>
+
+<div class="step">
+  <div class="do">Show <code>results/load_full.json</code>, or just say the numbers.</div>
+  <div class="say">"The 32 million ratings loaded in 477 seconds, and the whole load took about 12 minutes. Every table's row count matches the source file exactly. The only loss is 2 tags: they differ from another tag of the same user only by accents, so they collide under the accent-insensitive unique key."</div>
+</div>
+
+<div class="step">
+  <div class="do">Optional: MySQL Workbench, or Query lab with Q2 → <b>EXPLAIN</b>, to show the live schema.</div>
+  <div class="say">"There are nine tables: movie, genre, movie_genre, app_user, rating, tag, person, movie_cast and movie_crew. They have primary keys, foreign keys and four CHECK constraints, for example <code>rating BETWEEN 0.5 AND 5.0</code>. Rating has a composite primary key <code>(user_id, movie_id)</code>. Because InnoDB clusters the table on its primary key, all of one user's ratings are stored together on disk, which matters later. TMDB added about 596,000 people, 662,000 cast rows and 1.08 million crew rows."</div>
+</div>
+
+<h2>2 · Queries in the app <span class="time">3:00</span></h2>
+<div class="rub">Rubric: queries against the actual database with correct, interpretable outputs. Also covers "Interface": functional database-backed interaction.</div>
+
+<h3>2a. Browse top movies (Q1: 4-table join, GROUP BY / HAVING)</h3>
+<div class="step">
+  <div class="do">Genre = <b>Sci-Fi</b>, Decade = <b>All</b>, Minimum ratings = <b>1000</b>.</div>
+  <div class="see">The top 5 rows:</div>
+  <table>
+    <tr><th>#</th><th>Title</th><th>Year</th><th>Avg ★</th><th>Ratings</th><th>TMDB /10</th></tr>
+    <tr><td>1</td><td>Spider-Man: Across the Spider-Verse</td><td>2023</td><td class="n">4.21</td><td class="n">1,133</td><td class="n">8.3</td></tr>
+    <tr><td>2</td><td>Spider-Man: Into the Spider-Verse</td><td>2018</td><td class="n">4.19</td><td class="n">10,434</td><td class="n">8.4</td></tr>
+    <tr><td>3</td><td>The Matrix</td><td>1999</td><td class="n">4.16</td><td class="n">93,808</td><td class="n">8.3</td></tr>
+    <tr><td>4</td><td>Inception</td><td>2010</td><td class="n">4.16</td><td class="n">57,931</td><td class="n">8.4</td></tr>
+    <tr><td>5</td><td>Star Wars: Ep. V – The Empire Strikes Back</td><td>1980</td><td class="n">4.13</td><td class="n">72,151</td><td class="n">8.4</td></tr>
+  </table>
+  <div class="say">"This is query Q1. It joins genre, movie_genre, movie and rating, averages the ratings per movie, and keeps only movies with at least 1,000 ratings so that one 5-star vote can't top the list. The Matrix ranks third from almost 94,000 ratings. Next to it is TMDB's score, which comes from the other data source."</div>
+</div>
+<div class="step">
+  <div class="do">Change Decade to <b>1980s</b>.</div>
+  <div class="see">Empire Strikes Back 4.13 · Blade Runner 4.11 · Nausicaä of the Valley of the Wind 4.11 · Laputa: Castle in the Sky 4.08 · A Grand Day Out with Wallace and Gromit 4.04.</div>
+  <div class="do">Then Genre = <b>Comedy</b>, Decade = <b>1990s</b>.</div>
+  <div class="see">Pulp Fiction 4.20 (98,409 ratings) · Life Is Beautiful 4.15 · Fargo 4.12 · Wallace &amp; Gromit: The Wrong Trousers 4.11 · A Close Shave 4.10.</div>
+  <div class="say">"The parameters go straight into the SQL as bind parameters, and the response time is shown under the table."</div>
+</div>
+
+<h3>2b. Movie details: Spirited Away (combines both sources; Q7 self-join)</h3>
+<div class="step">
+  <div class="do">Click <b>Movie details</b> and search <code>Spirited Away</code>. Pick <i>Spirited Away (Sen to Chihiro no kamikakushi) (2001) · 33,333 ratings</i>, then click <b>Open</b>.</div>
+  <div class="see">Genres Adventure · Animation · Fantasy. <b>MovieLens avg 4.21</b> · <b>TMDB 8.5/10</b> · Budget <b>$19M</b> · Revenue <b>$275M</b> · runtime 125 min.</div>
+  <div class="say">"This page combines both sources: the poster, overview, budget and revenue come from TMDB, and the 4.21 average comes from 33,333 MovieLens ratings."</div>
+</div>
+<div class="step">
+  <div class="do">Click the tabs in order: <b>Ratings → Cast → Crew → Tags</b>.</div>
+  <div class="see"><b>Ratings:</b> a histogram skewed to the top, with 11,740 five-star ratings (the largest bar), 7,186 at 4.5 and 7,664 at 4.0. The ratings run from Sep 2002 to Oct 2023.<br>
+  <b>Cast:</b> 1 Rumi Hiiragi (Chihiro), 2 Miyu Irino (Haku), 3 Mari Natsuki (Yubaba / Zeniba).<br>
+  <b>Crew:</b> Director Hayao Miyazaki · Producer Toshio Suzuki · Composer Joe Hisaishi.<br>
+  <b>Tags:</b> <code>Studio Ghibli</code> ×173 · <code>anime</code> ×162 · <code>dreamlike</code> ×153 · <code>Hayao Miyazaki</code> ×141.</div>
+  <div class="say">"Each tab is its own query: a GROUP BY on rating for the histogram, joins through person for cast and crew, and a count of user tags."</div>
+</div>
+<div class="step">
+  <div class="do">Click the <b>Fans also loved</b> tab, then <b>Find fans' favourites</b>.</div>
+  <div class="see">The Lord of the Rings: Fellowship (8,138 shared fans) · Fight Club (8,108) · The Matrix (8,061) · Pulp Fiction (7,885) · The Shawshank Redemption (7,843).</div>
+  <div class="say">"This is Q7, a self-join of the 32-million-row rating table with itself. It finds the users who gave Spirited Away 4.5 or more, then counts which other movies those same users also rated that high. More than 8,000 of them also loved Fellowship of the Ring."</div>
+</div>
+
+<h3>2c. User history (Q2)</h3>
+<div class="step">
+  <div class="do">Click <b>User history &amp; rating</b>. The User id defaults to <b>175325</b>.</div>
+  <div class="see">Ratings <b>33,332</b> · Average <b>3.08</b> · First rating <b>15 Dec 2015</b> · Latest <b>12 Jun 2020</b>. The most recent rows: <i>El Rey</i> 3.5, <i>We Are The Heat</i> 3.0, <i>Beyond Boundaries</i> 3.0, <i>Spielberg</i> 3.5 (all 2020-06-12).</div>
+  <div class="say">"This is the heaviest rater in the dataset: 33,332 ratings. The query uses the clustered primary key to find all of them, then sorts by date. I'll come back to why I did <i>not</i> add an index for this."</div>
+</div>
+
+<h3>2d. Leaderboards (Q5, Q6, Q8: large aggregations, cached)</h3>
+<div class="step">
+  <div class="do">Click <b>Leaderboards</b>. Tab <b>Directors</b> (defaults: Minimum films 5, Minimum ratings 10,000).</div>
+  <div class="see">1 Frank Darabont 4.257 (5 films, 149,894 ratings) · 2 Akira Kurosawa 4.134 (28 films) · 3 Hayao Miyazaki 4.124 (11 films) · 4 Roberto Benigni 4.122 · 5 Éric Toledano 4.110.</div>
+  <div class="say">"Q5 joins crew, person, movie and all 32 million ratings, then aggregates per director. Frank Darabont is first because he directed Shawshank and The Green Mile."</div>
+  <div class="do">Tab <b>Profitable actors</b> (defaults: revenue ≥ 3× budget, budget ≥ $1M, billing ≤ 10).</div>
+  <div class="see">Samuel L. Jackson 30 films · Tom Hanks 29 · Morgan Freeman 24 · Tom Cruise 24 · Robert De Niro 22.</div>
+  <div class="say">"Q6 uses only the TMDB data: the actors who appear most often in films that earned at least three times their budget."</div>
+  <div class="do">Tab <b>Audience vs TMDB</b>.</div>
+  <div class="see">A diverging bar chart. The biggest gaps: Pokémon: The First Movie −2.35 (MovieLens 4.65/10 vs TMDB 7.0), Universal Soldier: The Return −2.22, White Chicks −2.08, Norbit −1.99.</div>
+  <div class="say">"Q8 compares both sources. The MovieLens average is doubled to a 10-point scale and subtracted from TMDB's. MovieLens users are much harsher on Pokémon and White Chicks than TMDB voters are."</div>
+</div>
+
+<h3>2e. Trends (Q4, Q10)</h3>
+<div class="step">
+  <div class="do">Click <b>Trends</b>. The defaults are 2015-01-01 to 2016-01-01. Then scroll to the heat map, which is already computed.</div>
+  <div class="see">Ratings per month in 2015 rise from 98,821 in January to a peak of <b>284,051 in November</b>. Below it is the genre × decade heat map.</div>
+  <div class="say">"Q4 is a date-range query grouped by month. Q10 averages every genre by release decade. In its original form it ran for more than 10 minutes, and I'll show why in a moment."</div>
+</div>
+
+<h3>2f. Write path: insert, then update (upsert). Do this last.</h3>
+<div class="step">
+  <div class="do">Go back to <b>User history &amp; rating</b>. Set User id = <b>999999</b>.</div>
+  <div class="see">"User 999999 has no ratings yet. Rate a movie below to create the user."</div>
+  <div class="do">In <b>Find a movie</b> type <code>Inception</code>, pick <b>Inception (2010)</b>, set the slider to <b>4.0 ★</b>, and click <b>Save rating</b>.</div>
+  <div class="see">The green message "Saved: user 999999 rated Inception (2010) 4.0 ★". The stats now show <b>Ratings 1</b>, with the Inception row in the table.</div>
+  <div class="say">"That inserted a new user and a new rating row with <code>INSERT … ON DUPLICATE KEY UPDATE</code>."</div>
+  <div class="do">Inception is still selected, and the caption says "User 999999 currently rates this 4.0 ★". Move the slider to <b>5.0 ★</b> and click <b>Update rating</b>.</div>
+  <div class="see">Still <b>Ratings 1</b>; the star value is now 5.0.</div>
+  <div class="say">"I rated the same movie again, and the count is still 1. The primary key <code>(user_id, movie_id)</code> made it an update instead of a duplicate row. The CHECK constraint would reject a value outside 0.5 to 5."</div>
+</div>
+
+<h2>3 · Physical-design experiments <span class="time">3:00</span></h2>
+<div class="rub">Rubric: before/after index or alternative-design comparison, with evidence.</div>
+<div class="step">
+  <div class="do">Click <b>Query lab</b> and scroll to <b>Physical-design experiments</b>.</div>
+  <div class="say">"Every experiment starts from the baseline design, which has only primary and foreign keys. Each variant is the median of 5 warm runs, and I save the counters and the full plan for each one."</div>
+</div>
+
+<div class="step">
+  <div class="do">Experiment dropdown → <b>E2</b> (Q3: ratings ≥ 4.5 since 2023, newest first).</div>
+  <table>
+    <tr><th>Index</th><th>Median</th><th>What happened</th></tr>
+    <tr><td>none</td><td class="n">11.35 s</td><td>full scan + filesort</td></tr>
+    <tr><td>(rating)</td><td class="n">11.61 s</td><td>not used: 4.5+ matches 24% of rows</td></tr>
+    <tr><td>(rated_at)</td><td class="n">0.076 s</td><td>range scan, already in order</td></tr>
+    <tr><td>(rating, rated_at)</td><td class="n">1.86 s</td><td>range on rating, then a filesort</td></tr>
+    <tr><td><b>(rated_at, rating)</b></td><td class="n"><b>0.002 s</b></td><td>range + rating checked inside the index</td></tr>
+  </table>
+  <div class="say">"Same query, five designs. The best and the second-worst index hold the <i>same two columns</i>; only the order differs. With <code>rated_at</code> first, the index is both the range filter and the sort order, and rating is checked inside the index. That's 11 seconds down to 2 milliseconds, about 5,400 times faster. An index on <code>rating</code> alone isn't even used, because a rating of 4.5 or more matches 7.6 million rows."</div>
+</div>
+
+<div class="step">
+  <div class="do">Dropdown → <b>E3</b> (selectivity sweep).</div>
+  <table>
+    <tr><th>since</th><th>Optimizer</th><th>FORCE INDEX</th><th>Full scan</th></tr>
+    <tr><td>2023-06-01</td><td class="n">2.06 s (index)</td><td class="n">2.27 s</td><td class="n">12.86 s</td></tr>
+    <tr><td>2022-01-01</td><td class="n">9.68 s (index)</td><td class="n">11.16 s</td><td class="n">9.72 s</td></tr>
+    <tr><td>2015-01-01</td><td class="n">10.02 s (scan)</td><td class="n">77.67 s</td><td class="n">9.91 s</td></tr>
+    <tr><td>1995-01-01</td><td class="n">9.77 s (scan)</td><td class="n">200.99 s</td><td class="n">12.67 s</td></tr>
+  </table>
+  <div class="say">"An index isn't always better. A non-covering index needs one lookup into the clustered table per matching row. Past a few percent of the table, a sequential scan wins; the crossover is around 2022. MySQL's optimizer switches at the right point. If I force the index on a wide range, it is 20 times slower than scanning."</div>
+</div>
+
+<div class="step">
+  <div class="do">Dropdown → <b>E12</b> (Q8, covering index).</div>
+  <table>
+    <tr><th>Plan</th><th>Median</th></tr>
+    <tr><td>FK index (movie_id)</td><td class="n">169.7 s</td></tr>
+    <tr><td>Full scan</td><td class="n">22.9 s</td></tr>
+    <tr><td><b>Covering (movie_id, rating)</b></td><td class="n"><b>10.5 s</b></td></tr>
+  </table>
+  <div class="say">"Walking the foreign-key index over the whole table means 32 million random lookups, which is 7 times worse than just scanning. A covering index on <code>(movie_id, rating)</code> answers the aggregate from the index alone, 16 times faster than the FK plan."</div>
+</div>
+
+<div class="step">
+  <div class="do">Dropdown → <b>E10</b> (join algorithm).</div>
+  <div class="say">"For the Q7 self-join, an index nested-loop join on the primary key prefix takes 2.9 seconds and a hash join takes 200 seconds, so 68 times. Hash join only helps when no selective index exists."</div>
+</div>
+
+<div class="step">
+  <div class="say">"The final tuned design is just two indexes: <code>(rated_at, rating)</code> and <code>(movie_id, rating)</code>. Just as important is what I <i>rejected</i>. <code>(user_id, rated_at)</code> gave no gain, because the clustered primary key already groups each user's rows together. An index on tag text can't help, because the app searches with <code>LIKE '%…%'</code> and a B-tree can't serve a leading wildcard. Each index costs about 0.5 to 0.8 GB and 3 minutes to build, and it slows every rating insert."</div>
+</div>
+
+<h2>4 · Query plans live <span class="time">2:30</span></h2>
+<div class="rub">Rubric: EXPLAIN / EXPLAIN ANALYZE, timings, interpretation.</div>
+
+<div class="step">
+  <div class="do">Scroll up in Query lab. Query = <b>Q3 — Very high ratings since a date</b> (since 2023-01-01, min_rating 4.5, limit 50). Click <b>EXPLAIN</b>.</div>
+  <div class="see">type = <code>range</code>, key = <code>tx_rating_time_rating</code>, Extra = <code>Backward index scan; Using index</code>.</div>
+  <div class="do">Click <b>EXPLAIN ANALYZE</b>.</div>
+  <div class="see"><code>Covering index range scan … (reverse)</code>, with about 157 index entries read for 50 output rows, in about 1.5 ms.</div>
+  <div class="say">"This is the winning index from E2, live. The plan is a range scan, read backwards to get newest first, and 'Using index' means it never touches the table. It read 157 index entries to return 50 rows, in about a millisecond and a half."</div>
+</div>
+
+<div class="step">
+  <div class="do">Query = <b>Q2</b> (user 175325). Click <b>EXPLAIN ANALYZE</b>.</div>
+  <div class="see"><code>Index lookup on r using PRIMARY</code>, then <code>Sort: r.rated_at DESC</code> over 33,332 rows, in about 25–40 ms.</div>
+  <div class="say">"Here there's a sort, an in-memory filesort of 33,000 rows, but it costs only about 25 milliseconds. That's the evidence for leaving out the <code>(user_id, rated_at)</code> index: it would save almost nothing."</div>
+</div>
+
+<div class="step">
+  <div class="do">Query = <b>Q10</b>, SQL version = <b>Original</b>, Time limit = <b>60</b>. Click <b>EXPLAIN ANALYZE</b> and wait 60 s while talking.</div>
+  <div class="see">A yellow warning that the time limit was hit. The partial plan shows actual rows on the join and <code>never executed</code> on the aggregate.</div>
+  <div class="say">"This is the original genre-by-decade query. It joins every rating with every genre of its movie, about 74 million joined rows, and then aggregates them. MySQL stopped it at my 60-second limit; it shows the steps it reached and marks the aggregate 'never executed'. In my experiments, no index fixed it: it was still over 10 minutes with every design (E13). The fix was a rewrite: aggregate the sum and count per movie first, about 84,000 rows, then join genres. That took it from more than 600 seconds to 31. I checked that both versions return identical rows."</div>
+  <div class="do">Switch SQL version to <b>Tuned rewrite</b> and show the SQL (don't run it).</div>
+  <div class="say">"Q1 had the same kind of fix. Grouping on the integer movie_id instead of the title string lets MySQL stream the GROUP BY, which took it from 107 seconds to 6."</div>
+</div>
+
+<div class="step">
+  <div class="do">Optional, if time allows: Experiment dropdown → <b>E8</b> (sort buffer).</div>
+  <div class="say">"Raising <code>sort_buffer_size</code> from 32 KB to 256 MB cut the external merge passes from 2,165 to 0, but the time only dropped about 15%. The real cost was reading 10 million rows, not the sort."</div>
+</div>
+
+<h2>5 · Small vs Full and wrap-up <span class="time">0:45</span></h2>
+<div class="step">
+  <div class="do">Sidebar → <b>Small - 100k ratings</b>, then click <b>Browse</b> once.</div>
+  <div class="say">"On the 100,000-rating version, everything finishes in milliseconds and the plans have the same shapes, so physical design doesn't visibly matter at that scale. At 32 million rows, the same choice is the difference between 2 milliseconds and 11 seconds.<br>
+  NoSQL was optional for a one-person team, as stated in my proposal, so I put that time into the MySQL performance analysis.<br>
+  To sum up: a real 32-million-row database loaded by a reproducible pipeline, ten workload queries served through an interactive app, and experiments with saved plans showing which indexes and rewrites work, which don't, and why. Thank you, I'm happy to take questions."</div>
+</div>
+
+<h2 class="pb">Likely questions: short answers</h2>
+<table>
+<tr><th style="width:30%">Question</th><th>Answer</th></tr>
+<tr><td>Why not index everything?</td><td>Each index is about 0.5–0.8 GB and about 3 min to build on the full data, and it slows every rating upsert. <code>(user_id, rated_at)</code> and <code>tag_text</code> showed no benefit for this workload.</td></tr>
+<tr><td>Why wasn't INDEX(rating) used?</td><td><code>rating ≥ 4.5</code> matches 24% of rows (7.6M). Millions of random clustered lookups cost more than one sequential scan, so the optimizer correctly picked the scan.</td></tr>
+<tr><td>How did you measure?</td><td>Median of 5 warm runs (3 or 1 runs for variants over 10 s / 60 s), statements capped at 600 s, 4 GiB buffer pool. The raw data is in <code>results/experiments_full.csv</code> and the plans in <code>results/plans/full/</code>.</td></tr>
+<tr><td>Are the rewrites really equivalent?</td><td>Yes. Every row and the row order were compared on the small database with no LIMIT. One pitfall: <code>ROUND</code> must stay inside the derived table, or values are rounded twice.</td></tr>
+<tr><td>Why is SUM(sum)/SUM(count) the same as AVG?</td><td>The average over the joined rows is the total of the ratings divided by their count. Pre-aggregating per movie keeps both totals exactly, so nothing is lost.</td></tr>
+<tr><td>Something surprising?</td><td>Adding <code>(movie_id, rating)</code> made InnoDB silently drop its own FK index on <code>movie_id</code>. Dropping the new index then fails with error 1553 until another index can serve the FK.</td></tr>
+<tr><td>Hash join vs nested loop?</td><td>MySQL 8 uses hash join for equi-joins with no usable index. With a selective index, nested loop won by 68× (E10).</td></tr>
+<tr><td>Join order?</td><td>The optimizer always drove the join from the small, filtered side. Forcing rating-first was 40× slower for Film-Noir and timed out for Drama (E11).</td></tr>
+<tr><td>Why was the clustered PK enough for Q2?</td><td>InnoDB stores rows in PK order, <code>(user_id, movie_id)</code>, so one user's 33k ratings are contiguous. Only the date sort remains, about 25 ms in memory.</td></tr>
+<tr><td>How do the two sources link?</td><td>MovieLens <code>links.csv</code> maps movieId → tmdbId. TMDB was fetched for the 20,000 most-rated movies only, so older or rarer films have no cast or budget data.</td></tr>
+<tr><td>Why does the sidebar say ~31.9M?</td><td>It reads InnoDB's <code>table_rows</code> estimate, because an exact <code>COUNT(*)</code> over 32M rows takes seconds. The exact count is 32,000,204.</td></tr>
+</table>
+
+<h2>If something goes wrong</h2>
+<ul>
+  <li><b>A query hits the time limit:</b> say "that's the 60-second guard I built in", then open the saved plan in the experiment section below it.</li>
+  <li><b>A page is slow</b> (cache cleared): switch to <b>Small</b> for the interaction, and quote the full numbers from this sheet or <code>results/FINDINGS.md</code>.</li>
+  <li><b>MySQL is down:</b> run <code>net start MySQL80</code> from an Administrator prompt.</li>
+  <li><b>User 999999 already exists from a rehearsal</b>, so the demo won't start at "no ratings". Before class, run this in MySQL:<br>
+      <code>USE cinebase_full; DELETE FROM rating WHERE user_id = 999999; DELETE FROM app_user WHERE user_id = 999999;</code><br>
+      (Or pick an unused id such as 999998. The highest real id is 200948.)</li>
+</ul>
+
+</body>
+</html>
